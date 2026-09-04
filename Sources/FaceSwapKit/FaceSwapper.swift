@@ -140,7 +140,21 @@ public final class FaceSwapper {
         guard let result = outputs[model.outputNames[0]] else {
             throw OnnxError.runtime("swapper produced no output")
         }
-        let patch = ImageBuffer.fromBlob(result, width: spec.cropSize, height: spec.cropSize, scale: 255)
+        var pixels = result
+        if spec.denormalisesOutput {
+            // Undo the model's own normalisation before the values mean anything
+            // as colour. Without this every negative output clamps to black.
+            let plane = spec.cropSize * spec.cropSize
+            for channel in 0..<3 {
+                let deviation = spec.standardDeviation[channel]
+                let centre = spec.mean[channel]
+                let base = channel * plane
+                for index in 0..<plane {
+                    pixels.data[base + index] = pixels.data[base + index] * deviation + centre
+                }
+            }
+        }
+        let patch = ImageBuffer.fromBlob(pixels, width: spec.cropSize, height: spec.cropSize, scale: 255)
         return (patch, transform)
     }
 }

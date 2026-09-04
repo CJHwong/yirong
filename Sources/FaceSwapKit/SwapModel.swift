@@ -40,6 +40,12 @@ public struct SwapModelSpec: Identifiable, Hashable {
     public let mean: SIMD3<Float>
     public let standardDeviation: SIMD3<Float>
     public let conversion: EmbeddingConversion
+    /// Whether the model emits its own normalised range and needs the mean and
+    /// deviation undone before the result is readable as pixels. ghost,
+    /// hififace, hyperswap and uniface do; inswapper and simswap emit 0...1
+    /// directly. Skipping it renders the face as a dark block, because every
+    /// negative value clamps to black.
+    public let denormalisesOutput: Bool
     public let licenceNote: String?
 
     public var template: [SIMD2<Float>] {
@@ -79,7 +85,7 @@ public struct SwapModelSpec: Identifiable, Hashable {
         mean: SIMD3(0, 0, 0),
         standardDeviation: SIMD3(1, 1, 1),
         conversion: .embeddingMap(fileName: "emap.bin"),
-        licenceNote: "Non-commercial")
+        denormalisesOutput: false, licenceNote: "Non-commercial")
 
     public static let simswap256 = SwapModelSpec(
         id: "simswap_256",
@@ -91,15 +97,16 @@ public struct SwapModelSpec: Identifiable, Hashable {
         mean: SIMD3(0.485, 0.456, 0.406),
         standardDeviation: SIMD3(0.229, 0.224, 0.225),
         conversion: .converterNormalised(fileName: "crossface_simswap.onnx"),
-        licenceNote: "Non-commercial")
+        denormalisesOutput: false, licenceNote: "Non-commercial")
 
     public static let simswap512 = SwapModelSpec(
         id: "simswap_unofficial_512", displayName: "simswap 512",
         fileName: "simswap_unofficial_512.onnx", cropSize: 512,
         normalisedTemplate: arcFace112v1,
-        mean: SIMD3(0.485, 0.456, 0.406), standardDeviation: SIMD3(0.229, 0.224, 0.225),
+        // The 512 variant takes plain 0...1, not the 256's ImageNet values.
+        mean: SIMD3(repeating: 0), standardDeviation: SIMD3(repeating: 1),
         conversion: .converterNormalised(fileName: "crossface_simswap.onnx"),
-        licenceNote: "Non-commercial")
+        denormalisesOutput: false, licenceNote: "Non-commercial")
 
     static func ghost(_ variant: Int) -> SwapModelSpec {
         SwapModelSpec(
@@ -108,7 +115,7 @@ public struct SwapModelSpec: Identifiable, Hashable {
             normalisedTemplate: arcFace112v1,
             mean: SIMD3(repeating: 0.5), standardDeviation: SIMD3(repeating: 0.5),
             conversion: .converterRaw(fileName: "crossface_ghost.onnx"),
-            licenceNote: "Apache-2.0")
+            denormalisesOutput: true, licenceNote: "Apache-2.0")
     }
 
     public static let hififace256 = SwapModelSpec(
@@ -117,15 +124,15 @@ public struct SwapModelSpec: Identifiable, Hashable {
         normalisedTemplate: mtcnn512,
         mean: SIMD3(repeating: 0.5), standardDeviation: SIMD3(repeating: 0.5),
         conversion: .converterNormalised(fileName: "crossface_hififace.onnx"),
-        licenceNote: "Unknown licence")
+        denormalisesOutput: true, licenceNote: "Unknown licence")
 
     public static let alphaface256 = SwapModelSpec(
         id: "alphaface_256", displayName: "alphaface 256",
         fileName: "alphaface_256.onnx", cropSize: 256,
         normalisedTemplate: arcFace128,
-        mean: SIMD3(repeating: 0.5), standardDeviation: SIMD3(repeating: 0.5),
+        mean: SIMD3(repeating: 0), standardDeviation: SIMD3(repeating: 1),
         conversion: .rawEmbedding,
-        licenceNote: "Non-commercial")
+        denormalisesOutput: false, licenceNote: "Non-commercial")
 
     static func hyperswap(_ variant: String) -> SwapModelSpec {
         SwapModelSpec(
@@ -134,7 +141,7 @@ public struct SwapModelSpec: Identifiable, Hashable {
             normalisedTemplate: arcFace128,
             mean: SIMD3(repeating: 0.5), standardDeviation: SIMD3(repeating: 0.5),
             conversion: .normalisedEmbedding,
-            licenceNote: "Research only")
+            denormalisesOutput: true, licenceNote: "Research only")
     }
 
     /// Everything benchmarkable. The app's picker uses `installed`.
@@ -145,17 +152,23 @@ public struct SwapModelSpec: Identifiable, Hashable {
         hyperswap("a"), hyperswap("b"), hyperswap("c"),
     ]
 
-    /// The models that survived benchmarking, ordered fastest first. Measured
-    /// on an M1 Pro, with identity scored as ArcFace cosine between the swapped
-    /// face and the source face:
+    /// Benchmarked on an M1 Pro. Identity is the ArcFace cosine between the
+    /// swapped face and the source face; higher carries the source better.
     ///
-    ///   simswap 256     38.6ms   0.807
-    ///   ghost 1 256     51.4ms   0.845   Apache-2.0
-    ///   hyperswap 1a    52.7ms   0.856
-    ///   inswapper 128   64.6ms   0.928   strongest identity
+    ///   simswap 256      38.2ms   0.807
+    ///   ghost 1 256      47.5ms   0.858   Apache-2.0
+    ///   hyperswap 1a     51.7ms   0.876
+    ///   hyperswap 1c     52.3ms   0.842
+    ///   hyperswap 1b     52.5ms   0.835
+    ///   hififace 256     64.4ms   0.753
+    ///   inswapper 128    66.1ms   0.928   strongest identity
+    ///   ghost 2 256      67.2ms   0.859
+    ///   ghost 3 256      90.0ms   0.856
+    ///   simswap 512      93.1ms   0.756
+    ///   alphaface 256   473.7ms   0.886   too slow to offer
     ///
-    /// simswap 512 and alphaface are excluded: both produced invalid output
-    /// here, which may be this implementation rather than the models.
+    /// The picker carries the useful span: cheapest, best balance, best
+    /// identity per millisecond, and best identity outright.
     public static var all: [SwapModelSpec] = [
         simswap256, ghost(1), hyperswap("a"), inswapper128,
     ]
