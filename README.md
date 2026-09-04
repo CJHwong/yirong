@@ -42,14 +42,16 @@ copies from `~/.insightface` if present.
 
 ## Status
 
-- [x] onnxruntime C API callable from Swift with the CoreML provider
-- [x] AVFoundation capture and preview
-- [x] Face detection, 5-point alignment, swap and composite
-- [x] SwiftUI window with a toolbar and an inspector
-- [x] Mouth mask, opacity, sharpening, occlusion handling
-- [x] Video file export, optionally with GFPGAN restoration
-- [ ] Export from the UI rather than the `swapvideo` command
-- [ ] Face mapping, NSFW filter, localisation
+- [x] onnxruntime C API from Swift with the CoreML provider
+- [x] Camera capture, preview, and the full swap pipeline
+- [x] Models fetched and prepared on first launch, not shipped
+- [x] Face gallery, with photographs taken from the camera
+- [x] Mouth mask, opacity, sharpening, occlusion, quality gating
+- [x] Video export and preview recording, both from the app
+- [x] English and Traditional Chinese
+- [ ] Virtual camera, so the result can be used in a call
+- [ ] Developer ID signing and notarisation
+- [ ] Face mapping, NSFW filter
 
 ## Tools
 
@@ -60,6 +62,8 @@ copies from `~/.insightface` if present.
 | `modelbench` | compare swapper models on speed and identity |
 | `pipebench` | time each pipeline stage |
 | `ortprobe` | load and time any model |
+| `fetchmodels` | download and prepare the models |
+| `pinmodel` | pin a model's shapes, or pull out its embedding map |
 | `qualityprobe` | print the pose and confidence signals for a face |
 | `occlprobe` | write out the occlusion mask |
 
