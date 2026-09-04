@@ -119,16 +119,21 @@ public struct SwapModelSpec: Identifiable, Hashable {
     }
 
     public static let hififace256 = SwapModelSpec(
+        // The shipped file leaves its batch dimension unbounded, which CoreML
+        // will not compile. Scripts/the model preparation pins it: 68ms to 48ms.
         id: "hififace_unofficial_256", displayName: "hififace 256",
-        fileName: "hififace_unofficial_256.onnx", cropSize: 256,
+        fileName: "hififace_unofficial_256_b1.onnx", cropSize: 256,
         normalisedTemplate: mtcnn512,
         mean: SIMD3(repeating: 0.5), standardDeviation: SIMD3(repeating: 0.5),
         conversion: .converterNormalised(fileName: "crossface_hififace.onnx"),
         denormalisesOutput: true, licenceNote: "Unknown licence")
 
     public static let alphaface256 = SwapModelSpec(
+        // Batch pinned as well, worth 464ms to 360ms. The remainder is real
+        // compute: profiling puts 100% of it inside two CoreML partitions, so
+        // this model is simply about five times inswapper's weight.
         id: "alphaface_256", displayName: "alphaface 256",
-        fileName: "alphaface_256.onnx", cropSize: 256,
+        fileName: "alphaface_256_b1.onnx", cropSize: 256,
         normalisedTemplate: arcFace128,
         mean: SIMD3(repeating: 0), standardDeviation: SIMD3(repeating: 1),
         conversion: .rawEmbedding,
@@ -154,24 +159,23 @@ public struct SwapModelSpec: Identifiable, Hashable {
 
     /// Benchmarked on an M1 Pro. Identity is the ArcFace cosine between the
     /// swapped face and the source face; higher carries the source better.
+    /// id(tgt) is the same score against the original target, so a high value
+    /// there means more of the target's own face survived.
     ///
-    ///   simswap 256      38.2ms   0.807
-    ///   ghost 1 256      47.5ms   0.858   Apache-2.0
-    ///   hyperswap 1a     51.7ms   0.876
-    ///   hyperswap 1c     52.3ms   0.842
-    ///   hyperswap 1b     52.5ms   0.835
-    ///   hififace 256     64.4ms   0.753
-    ///   inswapper 128    66.1ms   0.928   strongest identity
-    ///   ghost 2 256      67.2ms   0.859
-    ///   ghost 3 256      90.0ms   0.856
-    ///   simswap 512      93.1ms   0.756
-    ///   alphaface 256   473.7ms   0.886   too slow to offer
+    ///   simswap 256      38.2ms   src 0.807   tgt 0.431
+    ///   hififace 256     48.0ms   src 0.753   tgt 0.494   blends toward the target
+    ///   ghost 1 256      49.1ms   src 0.858   tgt 0.408   Apache-2.0
+    ///   hyperswap 1c     51.2ms   src 0.842   tgt 0.504
+    ///   hyperswap 1a     52.2ms   src 0.876   tgt 0.521
+    ///   hyperswap 1b     52.2ms   src 0.835   tgt 0.475
+    ///   inswapper 128    63.5ms   src 0.928   tgt 0.470   strongest identity
+    ///   ghost 2 256      66.4ms   src 0.859   tgt 0.413
+    ///   ghost 3 256      84.9ms   src 0.856   tgt 0.411
+    ///   simswap 512      93.9ms   src 0.756   tgt 0.443
+    ///   alphaface 256   361.9ms   src 0.886   tgt 0.470   accurate, very heavy
     ///
-    /// The picker carries the useful span: cheapest, best balance, best
-    /// identity per millisecond, and best identity outright.
-    /// Everything that works, ordered by measured cost. The app disables any
-    /// whose file is not installed rather than hiding it, so the choice is
-    /// visible even when the download is missing.
+    /// ghost 2 and ghost 3 are dominated by ghost 1: the same identity for 1.4x
+    /// and 1.7x the cost.
     public static var all: [SwapModelSpec] = [
         simswap256,          //  38.2ms  0.807
         ghost(1),            //  47.5ms  0.858  Apache-2.0
