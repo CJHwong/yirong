@@ -72,6 +72,7 @@ struct ContentView: View {
     /// live in the inspector, so this carries only what stays useful at a glance.
     private var subtitle: String {
         if let sourceError { return sourceError }
+        if let problem = recorder.lastError { return problem }
         guard engine.sourceLoaded else { return String(localized: "status.noSourceFace") }
         let model = SwapModelSpec.all.first { $0.id == engine.modelID }?.displayName ?? engine.modelID
         return String(format: "%@ · %.1f fps", model, engine.framesPerSecond)
@@ -214,8 +215,8 @@ struct ContentView: View {
             }
             .disabled(engine.previewImage == nil)
             .help(recorder.isRecording
-                  ? "Stop recording and save to Movies/Yirong (\u{2318}R)"
-                  : "Record the preview to Movies/Yirong (\u{2318}R)")
+                  ? "Stop recording and choose where to save it (\u{2318}R)"
+                  : "Record the preview to a file (\u{2318}R)")
         }
 
         ToolbarItem {

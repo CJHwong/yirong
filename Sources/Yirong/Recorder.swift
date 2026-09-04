@@ -3,8 +3,14 @@ import AVFoundation
 import CoreVideo
 import CoreGraphics
 import Combine
+import AppKit
+import UniformTypeIdentifiers
 
 /// Records the swapped preview to a file.
+///
+/// The take is written to a temporary file and only becomes a real one once
+/// you say where it goes. Recording therefore never interrupts you, and a take
+/// you did not want leaves nothing behind.
 ///
 /// Frames arrive at whatever rate the pipeline manages, which is neither
 /// constant nor close to the camera's, so each is written at the time it was
@@ -23,8 +29,8 @@ final class Recorder: ObservableObject {
     private var startedAt: Date?
     private var size: CGSize = .zero
 
-    /// Where recordings go. Movies rather than Application Support: these are
-    /// the user's own output, not the app's data.
+    /// Where the save panel starts. Movies rather than Application Support:
+    /// these are the user's own output, not the app's data.
     static var directory: URL {
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
@@ -45,7 +51,10 @@ final class Recorder: ObservableObject {
     private func start(width: Int, height: Int) {
         guard width > 0, height > 0 else { return }
         let stamp = Self.nameFormatter.string(from: Date())
-        let url = Self.directory.appendingPathComponent("Yirong \(stamp).mov")
+        // Written aside first. Creating the folder in Movies before anyone has
+        // said they want the take would leave a directory behind for nothing.
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Yirong \(stamp).mov")
 
         do {
             let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -126,15 +135,55 @@ final class Recorder: ObservableObject {
         Task { [weak self] in
             await writer.finishWriting()
             await MainActor.run {
-                if writer.status == .failed {
-                    self?.lastError = writer.error?.localizedDescription
-                } else {
-                    self?.lastSaved = url
+                guard let self else { return }
+                // Finishing takes long enough that a second take can already
+                // have started. Tearing its writer down here would leave it
+                // recording nothing with no way to stop it.
+                if self.writer === writer {
+                    self.writer = nil
+                    self.input = nil
+                    self.adaptor = nil
+                    self.startedAt = nil
                 }
-                self?.writer = nil
-                self?.input = nil
-                self?.adaptor = nil
-                self?.startedAt = nil
+                if writer.status == .failed {
+                    self.lastError = writer.error?.localizedDescription
+                    try? FileManager.default.removeItem(at: url)
+                } else {
+                    self.save(recording: url)
+                }
+            }
+        }
+    }
+
+    /// Asks where the take goes, and puts it there.
+    ///
+    /// Cancelling deletes the temporary file: a take nobody wanted should not
+    /// sit in the temporary directory until the system clears it.
+    private func save(recording temporary: URL) {
+        let panel = NSSavePanel()
+        panel.title = String(localized: "record.savePanelTitle")
+        panel.nameFieldStringValue = temporary.lastPathComponent
+        panel.directoryURL = Self.directory
+        panel.allowedContentTypes = [.quickTimeMovie]
+        panel.canCreateDirectories = true
+
+        // begin, not runModal: the writer finishes inside a task on the main
+        // actor, and running a nested modal loop from there wedges the app.
+        panel.begin { [weak self] response in
+            guard response == .OK, let destination = panel.url else {
+                try? FileManager.default.removeItem(at: temporary)
+                return
+            }
+            do {
+                // The panel already asked about replacing, so a file here is
+                // one the user chose to overwrite.
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    try FileManager.default.removeItem(at: destination)
+                }
+                try FileManager.default.moveItem(at: temporary, to: destination)
+                self?.lastSaved = destination
+            } catch {
+                self?.lastError = error.localizedDescription
             }
         }
     }

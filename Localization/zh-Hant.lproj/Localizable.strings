@@ -88,6 +88,9 @@
 "export.remainingMinutes" = "大約還要 %d 分 %d 秒";
 "Record" = "錄影";
 "Stop Recording" = "停止錄影";
+"Record the preview to a file (⌘R)" = "把預覽錄成檔案（⌘R）";
+"Stop recording and choose where to save it (⌘R)" = "停止錄影並選擇儲存位置（⌘R）";
+"record.savePanelTitle" = "儲存錄影";
 "record.cannotStart" = "無法開始錄影。";
 
 /* Inspector */
@@ -126,5 +129,3 @@
 "Time spent putting the new face back into the frame and softening its edge." = "把新的臉貼回畫面、把邊緣柔化花的時間。";
 "Time spent working out what is in front of the face. Zero when that is off." = "判斷臉前面有什麼花的時間。關掉時為 0。";
 "How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip." = "臉有多正對鏡頭，0 到 1。低於 0.30 會變橘色，換臉從這裡開始容易跑掉。";
-"Record the preview to Movies/Yirong (⌘R)" = "把預覽錄到 Movies/Yirong（⌘R）";
-"Stop recording and save to Movies/Yirong (⌘R)" = "停止錄影並存到 Movies/Yirong（⌘R）";
