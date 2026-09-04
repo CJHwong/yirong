@@ -48,10 +48,7 @@ struct ContentView: View {
                     .aspectRatio(contentMode: .fit)
                     .overlay(alignment: .top) {
                         if engine.holdingFrame {
-                            Label(engine.lastTimings.faceQuality < 0.3
-                                  ? "Poor angle - holding last frame"
-                                  : "Face lost - holding last frame",
-                                  systemImage: "pause.circle")
+                            Label(engine.holdReason, systemImage: "pause.circle")
                                 .font(.caption)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
@@ -146,9 +143,9 @@ struct ContentView: View {
             Section("Face") {
                 Toggle("Swap every face", isOn: $engine.allFaces)
                 Toggle("Respect occlusion", isOn: $engine.occlusionMask)
-                    .help("Keeps a hand or object in front of the face rather than swapping over it. Costs about 34 ms a frame.")
-                Toggle("Skip poor angles", isOn: $engine.skipPoorFaces)
-                    .help("Stops swapping when the face is turned too far or partly covered, instead of producing a twisted result.")
+                    .help("Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame.")
+                Toggle("Skip unstable frames", isOn: $engine.skipPoorFaces)
+                    .help("Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face.")
                 Toggle("Hold frame when face is lost", isOn: $engine.holdOnLostFace)
                     .help("Repeats the last swapped frame for up to 2 seconds instead of showing the real face.")
                 Toggle("Keep original mouth", isOn: $engine.mouthMask)

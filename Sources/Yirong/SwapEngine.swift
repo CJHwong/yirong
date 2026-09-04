@@ -52,6 +52,15 @@ final class SwapEngine: ObservableObject {
     @Published var lastTimings = FaceSwapPipeline.Timings()
     /// True while the preview is showing a held frame rather than a live one.
     @Published var holdingFrame = false
+
+    /// Why the frame is held, for the badge.
+    var holdReason: String {
+        if lastTimings.deformation > 0.15 || lastTimings.scaleChange > 0.12 {
+            return "Face moved abruptly - holding last frame"
+        }
+        if lastTimings.faceQuality < 0.3 { return "Poor angle - holding last frame" }
+        return "Face lost - holding last frame"
+    }
     /// Repeats the last successfully swapped frame when detection drops out,
     /// instead of falling through to the untouched camera image. Without it a
     /// lost face shows the real one, which is both jarring and the opposite of
@@ -61,7 +70,7 @@ final class SwapEngine: ObservableObject {
     /// producing a twisted result. Pairs with holdOnLostFace.
     /// Keeps whatever is in front of the face in front of it, instead of
     /// painting the swap over a raised hand. Costs about 34ms.
-    @Published var occlusionMask = false {
+    @Published var occlusionMask = true {
         didSet {
             let enabled = occlusionMask
             work.async { [state] in state.pipeline?.occlusionMaskEnabled = enabled }
@@ -155,9 +164,21 @@ final class SwapEngine: ObservableObject {
     }
 
     func loadModels(from directory: URL) {
+        let settings = (occlusion: occlusionMask, skipPoor: skipPoorFaces,
+                        mouth: mouthMask, mouthSize: Float(mouthMaskSize),
+                        opacity: Float(opacity), sharpness: Float(sharpness),
+                        interval: fastDetect ? 3 : 1)
         work.async { [state] in
             do {
-                state.pipeline = try FaceSwapPipeline(modelsDirectory: directory)
+                let pipeline = try FaceSwapPipeline(modelsDirectory: directory)
+                pipeline.occlusionMaskEnabled = settings.occlusion
+                pipeline.skipsPoorFaces = settings.skipPoor
+                pipeline.mouthMaskEnabled = settings.mouth
+                pipeline.mouthMaskSize = settings.mouthSize
+                pipeline.opacity = settings.opacity
+                pipeline.sharpness = settings.sharpness
+                pipeline.detectionInterval = settings.interval
+                state.pipeline = pipeline
                 Task { @MainActor in self.status = "Models ready. Choose a source face." }
             } catch {
                 Task { @MainActor in self.status = "Model load failed: \(error)" }
@@ -227,10 +248,11 @@ final class SwapEngine: ObservableObject {
 
             if Self.tracing {
                 FileHandle.standardError.write(String(
-                    format: "trace detect %6.1f swap %6.1f blend %6.1f cgimage %5.1f | pipeline %6.1f total %6.1f (%.1f fps)\n",
+                    format: "trace detect %6.1f swap %6.1f blend %6.1f | q %.3f deform %.4f dscale %.4f | total %6.1f (%.1f fps)\n",
                     timings.detectMilliseconds, timings.swapMilliseconds,
-                    timings.compositeMilliseconds, renderMs,
-                    timings.totalMilliseconds, elapsed, 1000 / max(elapsed, 0.001)
+                    timings.compositeMilliseconds,
+                    timings.faceQuality, timings.deformation, timings.scaleChange,
+                    elapsed, 1000 / max(elapsed, 0.001)
                 ).data(using: .utf8)!)
             }
 

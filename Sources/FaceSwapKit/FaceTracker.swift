@@ -23,6 +23,21 @@ public final class FaceTracker {
 
     private(set) public var faces: [Face] = []
 
+    /// How much the tracked face deformed since the last frame, as a fraction
+    /// of the distance between the eyes.
+    ///
+    /// Deliberately blind to translation, rotation and uniform scale: moving
+    /// your head does all three and is perfectly normal. What it measures is
+    /// what a similarity transform from the previous landmarks to the current
+    /// ones cannot explain. A real face is close to rigid over 80ms, so a large
+    /// residual means the landmarks disagree with themselves, which is when the
+    /// patch jumps and uncovers the real face beneath it.
+    private(set) public var deformation: Float = 0
+
+    /// Sudden change in face size, as |log| of the scale ratio. A patch that
+    /// shrinks between frames exposes whatever it covered.
+    private(set) public var scaleChange: Float = 0
+
     public init() {}
 
     public func reset() { faces = [] }
@@ -37,6 +52,8 @@ public final class FaceTracker {
         }
         guard !faces.isEmpty else {
             faces = detections
+            deformation = 0
+            scaleChange = 0
             return faces
         }
 
@@ -44,17 +61,45 @@ public final class FaceTracker {
         var merged: [Face] = []
         merged.reserveCapacity(detections.count)
 
+        var worstDeformation: Float = 0
+        var worstScaleChange: Float = 0
+
         for detection in detections {
             guard let matchIndex = nearestIndex(to: detection, in: previous) else {
                 merged.append(detection)
                 continue
             }
             let old = previous.remove(at: matchIndex)
+            measureInstability(previous: old.landmarks, current: detection.landmarks)
+            worstDeformation = max(worstDeformation, deformation)
+            worstScaleChange = max(worstScaleChange, scaleChange)
             merged.append(blend(old: old, new: detection))
         }
 
+        deformation = worstDeformation
+        scaleChange = worstScaleChange
+
         faces = merged
         return faces
+    }
+
+    /// Compares two landmark sets after taking out the rigid part.
+    private func measureInstability(previous: [SIMD2<Float>], current: [SIMD2<Float>]) {
+        guard previous.count == current.count, previous.count >= 3 else {
+            deformation = 0; scaleChange = 0; return
+        }
+        let transform = similarityTransform(from: previous, to: current)
+
+        var squaredError: Float = 0
+        for index in previous.indices {
+            squaredError += simd_length_squared(transform.apply(previous[index]) - current[index])
+        }
+        let interocular = max(simd_distance(current[0], current[1]), 1)
+        deformation = (squaredError / Float(previous.count)).squareRoot() / interocular
+
+        // The similarity transform's uniform scale falls out of its linear part.
+        let scale = (transform.m.0 * transform.m.0 + transform.m.3 * transform.m.3).squareRoot()
+        scaleChange = scale > 0 ? abs(log(scale)) : 0
     }
 
     private func centre(_ face: Face) -> SIMD2<Float> {

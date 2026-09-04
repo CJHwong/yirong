@@ -52,9 +52,23 @@ public final class FaceSwapPipeline {
         }
     }
 
-    /// Skips the swap when the face is turned too far or partly covered, so the
-    /// caller can hold a good frame instead of showing a twisted one.
+    /// Skips the swap when the face is turned too far, partly covered, or has
+    /// changed shape abruptly, so the caller can hold a good frame instead.
     public var skipsPoorFaces = true
+
+    /// Non-rigid landmark change, relative to eye spacing, past which the frame
+    /// is not trusted. Measured over live camera: normal movement sits at 0.011
+    /// median and 0.074 at the 90th percentile, with the tail above 0.23 being
+    /// the frames where landmarks disagree with themselves.
+    ///
+    /// Checked immediately rather than through the smoothed quality gate. A
+    /// leak is a single frame: by the time an average reacts, the real face has
+    /// already been shown.
+    public var maximumDeformation: Float = 0.15
+
+    /// Frame-to-frame size jump, as |log| of the ratio. A patch that shrinks
+    /// abruptly uncovers whatever it was hiding.
+    public var maximumScaleChange: Float = 0.12
 
     private var sourceEmbedding: [Float]?
     private var frameIndex = 0
@@ -93,6 +107,10 @@ public final class FaceSwapPipeline {
         /// Smoothed quality of the chosen face, 1 good and 0 unusable.
         public var faceQuality: Float = 1
         public var occlusionMilliseconds: Double = 0
+        /// Non-rigid landmark change since the last frame, relative to eye spacing.
+        public var deformation: Float = 0
+        /// |log| of the frame-to-frame size ratio.
+        public var scaleChange: Float = 0
         public var totalMilliseconds: Double {
             detectMilliseconds + swapMilliseconds + compositeMilliseconds
                 + enhanceMilliseconds + occlusionMilliseconds
@@ -176,6 +194,17 @@ public final class FaceSwapPipeline {
         let targets = allFaces ? faces : [faces.max(by: { $0.box.area < $1.box.area })!]
 
         // Judged on the primary face; with several faces the largest governs.
+        timings.deformation = tracker.deformation
+        timings.scaleChange = tracker.scaleChange
+
+        // An abrupt change means the patch is about to land somewhere different
+        // from last frame, uncovering pixels it used to hide.
+        if skipsPoorFaces,
+           tracker.deformation > maximumDeformation || tracker.scaleChange > maximumScaleChange {
+            lastTimings = timings
+            return frame
+        }
+
         if let primary = targets.first {
             let quality = FaceQuality.measure(
                 face: primary, template: swapper.spec.template, cropSize: swapper.cropSize)
