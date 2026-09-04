@@ -8,8 +8,9 @@ import UniformTypeIdentifiers
 public final class FaceSwapPipeline {
     public let detector: FaceDetector
     public let recognizer: FaceRecognizer
-    public let swapper: FaceSwapper
-    private let compositor = Compositor()
+    public private(set) var swapper: FaceSwapper
+    private var compositor: Compositor
+    private let modelsDirectory: URL
     private let tracker = FaceTracker()
 
     private var sourceEmbedding: [Float]?
@@ -41,14 +42,22 @@ public final class FaceSwapPipeline {
 
     public private(set) var lastTimings = Timings()
 
-    public init(modelsDirectory: URL) throws {
+    public init(modelsDirectory: URL, spec: SwapModelSpec = .inswapper128) throws {
+        self.modelsDirectory = modelsDirectory
         detector = try FaceDetector(
             modelPath: modelsDirectory.appendingPathComponent("det_10g_640.onnx").path)
         recognizer = try FaceRecognizer(
             modelPath: modelsDirectory.appendingPathComponent("w600k_r50_112.onnx").path)
-        swapper = try FaceSwapper(
-            modelPath: modelsDirectory.appendingPathComponent("inswapper_128_fp16.onnx").path,
-            embeddingMapPath: modelsDirectory.appendingPathComponent("emap.bin").path)
+        swapper = try FaceSwapper(spec: spec, modelsDirectory: modelsDirectory)
+        compositor = Compositor(patchSize: spec.cropSize)
+    }
+
+    /// Swaps in a different swapper model. The source embedding is kept, since
+    /// it is a plain ArcFace vector; only its conversion differs per model.
+    public func use(spec: SwapModelSpec) throws {
+        guard spec.id != swapper.spec.id else { return }
+        swapper = try FaceSwapper(spec: spec, modelsDirectory: modelsDirectory)
+        compositor = Compositor(patchSize: spec.cropSize)
     }
 
     public var hasSource: Bool { sourceEmbedding != nil }

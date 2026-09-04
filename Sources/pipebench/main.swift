@@ -51,7 +51,7 @@ do {
         _ = try pipeline.swapper.swap(target: target, in: frame, sourceEmbedding: embedding)
     }
     let (patch, transform) = try pipeline.swapper.swap(target: target, in: frame, sourceEmbedding: embedding)
-    let compositor = Compositor()
+    let compositor = Compositor(patchSize: pipeline.swapper.cropSize)
     let compositeMs = time(iterations) {
         var scratch = frame
         compositor.paste(patch: patch, transform: transform, into: &scratch)

@@ -62,6 +62,11 @@ final class SwapEngine: ObservableObject {
     @Published var fastDetect = false {
         didSet { setDetectionInterval(fastDetect ? 3 : 1) }
     }
+    /// Swapper model. The source embedding survives a switch, since it is a
+    /// plain ArcFace vector and only its conversion is model specific.
+    @Published var modelID: String = SwapModelSpec.inswapper128.id {
+        didSet { selectModel(modelID) }
+    }
 
     /// Set YR_TRACE=1 to print a per-stage breakdown to stderr. Set
     /// YR_SOURCE=<path> to preload a source face without using the panel.
@@ -69,6 +74,21 @@ final class SwapEngine: ObservableObject {
     private nonisolated let state = EngineState()
     private nonisolated let work = DispatchQueue(label: "swap.pipeline", qos: .userInitiated)
     private var recentFrameTimes: [Double] = []
+
+    private func selectModel(_ id: String) {
+        guard let spec = SwapModelSpec.all.first(where: { $0.id == id }) else { return }
+        work.async { [state] in
+            do {
+                try state.pipeline?.use(spec: spec)
+                Task { @MainActor in
+                    self.status = "Model: \(spec.displayName)"
+                        + (spec.licenceNote.map { " · \($0)" } ?? "")
+                }
+            } catch {
+                Task { @MainActor in self.status = "Model switch failed: \(error)" }
+            }
+        }
+    }
 
     private func setDetectionInterval(_ interval: Int) {
         work.async { [state] in state.pipeline?.detectionInterval = interval }

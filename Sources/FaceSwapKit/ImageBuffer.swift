@@ -113,6 +113,29 @@ public struct ImageBuffer {
         return Tensor(shape: [1, 3, Int64(height), Int64(width)], data: data)
     }
 
+    /// Planar CHW float tensor in RGB order with per-channel normalisation:
+    /// value/255, then (value - mean) / standardDeviation. This is what the
+    /// swapper models expect; inswapper uses mean 0 and deviation 1, so it
+    /// reduces to a plain divide by 255.
+    public func blob(mean: SIMD3<Float>, standardDeviation: SIMD3<Float>) -> Tensor {
+        let pixelCount = width * height
+        var data = [Float](repeating: 0, count: 3 * pixelCount)
+        let scale = SIMD3<Float>(repeating: 1.0 / 255.0) / standardDeviation
+        let offset = mean / standardDeviation
+        data.withUnsafeMutableBufferPointer { output in
+            pixels.withUnsafeBufferPointer { input in
+                for index in 0..<pixelCount {
+                    let base = index * Self.channels
+                    // BGRA in memory, RGB planar out.
+                    output[index] = Float(input[base + 2]) * scale.x - offset.x
+                    output[pixelCount + index] = Float(input[base + 1]) * scale.y - offset.y
+                    output[2 * pixelCount + index] = Float(input[base]) * scale.z - offset.z
+                }
+            }
+        }
+        return Tensor(shape: [1, 3, Int64(height), Int64(width)], data: data)
+    }
+
     /// Builds an image from a planar CHW RGB tensor scaled to 0...255.
     public static func fromBlob(_ tensor: Tensor, width: Int, height: Int, scale: Float) -> ImageBuffer {
         var output = ImageBuffer(width: width, height: height)

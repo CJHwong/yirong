@@ -48,6 +48,13 @@ struct ContentView: View {
                 .frame(maxWidth: 320)
                 .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
 
+                Picker("Model", selection: $engine.modelID) {
+                    ForEach(SwapModelSpec.all) { spec in
+                        Text(spec.displayName).tag(spec.id)
+                    }
+                }
+                .frame(maxWidth: 190)
+
                 Button("Choose source face…", action: chooseSource)
 
                 Toggle("Swap", isOn: $engine.swapEnabled)
@@ -84,6 +91,10 @@ struct ContentView: View {
 
     private func start() {
         engine.loadModels(from: ModelLocator.directory)
+        if let model = ProcessInfo.processInfo.environment["YR_MODEL"],
+           SwapModelSpec.all.contains(where: { $0.id == model }) {
+            engine.modelID = model
+        }
         if let preset = ProcessInfo.processInfo.environment["YR_SOURCE"] {
             engine.setSource(url: URL(fileURLWithPath: preset))
         }

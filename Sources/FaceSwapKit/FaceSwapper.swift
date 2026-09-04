@@ -16,7 +16,11 @@ public final class FaceRecognizer {
         self.inputName = name
     }
 
-    /// Returns the L2-normalised embedding for a face in `image`.
+    /// Returns the raw 512-d embedding for a face in `image`.
+    ///
+    /// Raw rather than normalised because the two swappers need different
+    /// forms: inswapper multiplies the normalised vector by its embedding map,
+    /// while simswap feeds the raw vector to a converter model.
     public func embed(face: Face, in image: ImageBuffer) throws -> [Float] {
         let transform = similarityTransform(from: face.landmarks, to: arcFaceTemplate)
         let crop = image.warped(by: transform, width: 112, height: 112)
@@ -25,75 +29,105 @@ public final class FaceRecognizer {
         guard let embedding = outputs[model.outputNames[0]] else {
             throw OnnxError.runtime("recognizer produced no output")
         }
-        let norm = sqrt(embedding.data.reduce(0) { $0 + $1 * $1 })
-        guard norm > 0 else { return embedding.data }
-        return embedding.data.map { $0 / norm }
+        return embedding.data
     }
 }
 
-/// inswapper_128. Consumes an ArcFace-aligned 128x128 crop of the target face
-/// plus a latent derived from the source identity.
+public func l2Normalised(_ vector: [Float]) -> [Float] {
+    let norm = sqrt(vector.reduce(0) { $0 + $1 * $1 })
+    guard norm > 0 else { return vector }
+    return vector.map { $0 / norm }
+}
+
+/// Runs a face swapper model described by a `SwapModelSpec`.
 public final class FaceSwapper {
+    public let spec: SwapModelSpec
+
     private let model: OnnxModel
     private let targetInput: String
     private let sourceInput: String
-    /// The model's own 512x512 projection from ArcFace space into its latent
-    /// space, lifted out of the ONNX initialisers by Scripts/the model preparation.
-    private let embeddingMap: [Float]
 
-    public static let cropSize = 128
+    /// inswapper's 512x512 projection, when the spec calls for it.
+    private let embeddingMap: [Float]?
+    /// simswap's converter model, when the spec calls for that instead.
+    private let converter: OnnxModel?
 
-    public init(modelPath: String, embeddingMapPath: String) throws {
-        self.model = try OnnxModel(path: modelPath)
+    public var cropSize: Int { spec.cropSize }
+
+    public init(spec: SwapModelSpec, modelsDirectory: URL) throws {
+        self.spec = spec
+        self.model = try OnnxModel(
+            path: modelsDirectory.appendingPathComponent(spec.fileName).path)
         guard model.inputNames.count == 2 else {
             throw OnnxError.runtime("swapper expects two inputs, found \(model.inputNames)")
         }
         self.targetInput = model.inputNames.contains("target") ? "target" : model.inputNames[0]
         self.sourceInput = model.inputNames.contains("source") ? "source" : model.inputNames[1]
 
-        guard let data = FileManager.default.contents(atPath: embeddingMapPath) else {
-            throw OnnxError.runtime("embedding map not found at \(embeddingMapPath)")
-        }
-        let expected = 512 * 512 * MemoryLayout<Float>.size
-        guard data.count == expected else {
-            throw OnnxError.runtime("embedding map is \(data.count) bytes, expected \(expected)")
-        }
-        self.embeddingMap = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-    }
-
-    /// Projects a normalised ArcFace embedding into inswapper's latent space.
-    func latent(for embedding: [Float]) -> [Float] {
-        var latent = [Float](repeating: 0, count: 512)
-        for column in 0..<512 {
-            var sum: Float = 0
-            for row in 0..<512 {
-                sum += embedding[row] * embeddingMap[row * 512 + column]
+        switch spec.conversion {
+        case .embeddingMap(let fileName):
+            let path = modelsDirectory.appendingPathComponent(fileName).path
+            guard let data = FileManager.default.contents(atPath: path) else {
+                throw OnnxError.runtime("embedding map not found at \(path)")
             }
-            latent[column] = sum
+            let expected = 512 * 512 * MemoryLayout<Float>.size
+            guard data.count == expected else {
+                throw OnnxError.runtime("embedding map is \(data.count) bytes, expected \(expected)")
+            }
+            self.embeddingMap = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            self.converter = nil
+
+        case .converterModel(let fileName):
+            self.embeddingMap = nil
+            self.converter = try OnnxModel(
+                path: modelsDirectory.appendingPathComponent(fileName).path)
         }
-        let norm = sqrt(latent.reduce(0) { $0 + $1 * $1 })
-        guard norm > 0 else { return latent }
-        return latent.map { $0 / norm }
     }
 
-    /// Runs the swap and returns the raw 128x128 result plus the transform that
-    /// produced the crop, so the caller can paste it back.
+    /// Turns a raw ArcFace embedding into the latent this model expects.
+    func latent(forRawEmbedding raw: [Float]) throws -> [Float] {
+        switch spec.conversion {
+        case .embeddingMap:
+            guard let embeddingMap else { return raw }
+            // insightface normalises before the projection and again after.
+            let normalised = l2Normalised(raw)
+            var projected = [Float](repeating: 0, count: 512)
+            for column in 0..<512 {
+                var sum: Float = 0
+                for row in 0..<512 {
+                    sum += normalised[row] * embeddingMap[row * 512 + column]
+                }
+                projected[column] = sum
+            }
+            return l2Normalised(projected)
+
+        case .converterModel:
+            guard let converter, let inputName = converter.inputNames.first else { return raw }
+            let outputs = try converter.run([inputName: Tensor(shape: [1, 512], data: raw)])
+            guard let converted = outputs[converter.outputNames[0]] else {
+                throw OnnxError.runtime("embedding converter produced no output")
+            }
+            return l2Normalised(converted.data)
+        }
+    }
+
+    /// Runs the swap and returns the raw patch plus the transform that produced
+    /// the crop, so the caller can paste it back.
     public func swap(target: Face, in image: ImageBuffer, sourceEmbedding: [Float])
         throws -> (patch: ImageBuffer, transform: Affine)
     {
-        let template = alignmentTemplate(cropSize: Self.cropSize)
-        let transform = similarityTransform(from: target.landmarks, to: template)
-        let crop = image.warped(by: transform, width: Self.cropSize, height: Self.cropSize)
+        let transform = similarityTransform(from: target.landmarks, to: spec.template)
+        let crop = image.warped(by: transform, width: spec.cropSize, height: spec.cropSize)
 
         let inputs: [String: Tensor] = [
-            targetInput: crop.blob(mean: 0, inverseScale: 1.0 / 255.0),
-            sourceInput: Tensor(shape: [1, 512], data: latent(for: sourceEmbedding)),
+            targetInput: crop.blob(mean: spec.mean, standardDeviation: spec.standardDeviation),
+            sourceInput: Tensor(shape: [1, 512], data: try latent(forRawEmbedding: sourceEmbedding)),
         ]
         let outputs = try model.run(inputs)
         guard let result = outputs[model.outputNames[0]] else {
             throw OnnxError.runtime("swapper produced no output")
         }
-        let patch = ImageBuffer.fromBlob(result, width: Self.cropSize, height: Self.cropSize, scale: 255)
+        let patch = ImageBuffer.fromBlob(result, width: spec.cropSize, height: spec.cropSize, scale: 255)
         return (patch, transform)
     }
 }
@@ -111,7 +145,7 @@ public struct Compositor {
     private let maskSize: Int
     private let feather: [Float]
 
-    public init(patchSize: Int = FaceSwapper.cropSize) {
+    public init(patchSize: Int) {
         maskSize = patchSize
         var mask = Mask(width: patchSize, height: patchSize, fill: 255)
         mask.erode(radius: max(patchSize / 10, 3))

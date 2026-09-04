@@ -9,6 +9,14 @@ guard arguments.count >= 4 else {
     exit(2)
 }
 let allFaces = arguments.contains("--all-faces")
+var spec = SwapModelSpec.inswapper128
+if let index = arguments.firstIndex(of: "--model"), index + 1 < arguments.count {
+    guard let match = SwapModelSpec.all.first(where: { $0.id == arguments[index + 1] }) else {
+        print("unknown model. available: \(SwapModelSpec.all.map(\.id).joined(separator: ", "))")
+        exit(2)
+    }
+    spec = match
+}
 
 let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -21,7 +29,8 @@ do {
         throw OnnxError.runtime("cannot read target image \(arguments[2])")
     }
 
-    let pipeline = try FaceSwapPipeline(modelsDirectory: root.appendingPathComponent("Models"))
+    let pipeline = try FaceSwapPipeline(modelsDirectory: root.appendingPathComponent("Models"), spec: spec)
+    print("model: \(spec.displayName) (\(spec.cropSize)px crop)")
 
     let sourceFaces = try pipeline.detector.detect(in: sourceImage)
     let targetFaces = try pipeline.detector.detect(in: targetImage)
