@@ -33,6 +33,10 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     private var stream: SCStream?
     private let queue = DispatchQueue(label: "window.capture")
     private var observing = false
+    /// A window has been chosen and its stream is still being started. The
+    /// cancel that follows a choice can arrive before the stream exists, so
+    /// `stream` alone does not tell a real cancel from that one.
+    private var starting = false
 
     var shouldProcess: (() -> Bool)?
     var onFrame: ((ImageBuffer) -> Void)?
@@ -65,6 +69,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
     func contentSharingPicker(_ picker: SCContentSharingPicker,
                               didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
+        starting = true
         Task { await capture(filter) }
     }
 
@@ -72,7 +77,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         // The picker reports a cancel after a successful choice too. Acting on
         // that would tear down the capture that just started and send the app
         // back to the camera, which is a restart on the main thread.
-        guard self.stream == nil else { return }
+        guard self.stream == nil, !starting else { return }
         onCancel?()
     }
 
@@ -84,6 +89,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
     func capture(_ filter: SCContentFilter) async {
         stop()
+        defer { starting = false }
         let configuration = SCStreamConfiguration()
         // contentRect is in points; the stream wants pixels.
         let pixels = CGSize(width: filter.contentRect.width * CGFloat(filter.pointPixelScale),

@@ -10,6 +10,14 @@ final class CameraController: NSObject, FrameSource, AVCaptureVideoDataOutputSam
     private let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
     private let queue = DispatchQueue(label: "camera.capture")
+    /// Session control runs here, never on the main thread. Configuring a
+    /// session asks TCC for the camera over IPC, and starting and stopping one
+    /// both block until the hardware answers. On the main thread that is a
+    /// frozen window.
+    private let control = DispatchQueue(label: "camera.control")
+    /// The device the session is running on, so picking the same one again
+    /// costs nothing.
+    private(set) var runningDeviceID: String?
 
     var shouldProcess: (() -> Bool)?
     var onFrame: ((ImageBuffer) -> Void)?
@@ -24,36 +32,45 @@ final class CameraController: NSObject, FrameSource, AVCaptureVideoDataOutputSam
         ).devices
     }
 
-    func start(device: AVCaptureDevice) throws {
+    func start(device: AVCaptureDevice) {
+        runningDeviceID = device.uniqueID
+        control.async { [session, output] in
+            Self.configure(session, output: output, device: device, delegate: self)
+        }
+    }
+
+    private static func configure(_ session: AVCaptureSession,
+                                  output: AVCaptureVideoDataOutput,
+                                  device: AVCaptureDevice,
+                                  delegate: CameraController) {
         session.beginConfiguration()
         for input in session.inputs { session.removeInput(input) }
         for existing in session.outputs { session.removeOutput(existing) }
 
         session.sessionPreset = .hd1280x720
-        let input = try AVCaptureDeviceInput(device: device)
-        guard session.canAddInput(input) else {
-            throw NSError(domain: "CameraController", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "cannot add \(device.localizedName)"])
+        guard let input = try? AVCaptureDeviceInput(device: device),
+              session.canAddInput(input) else {
+            session.commitConfiguration()
+            return
         }
         session.addInput(input)
 
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.alwaysDiscardsLateVideoFrames = true
-        output.setSampleBufferDelegate(self, queue: queue)
+        output.setSampleBufferDelegate(delegate, queue: delegate.queue)
         guard session.canAddOutput(output) else {
-            throw NSError(domain: "CameraController", code: 2,
-                          userInfo: [NSLocalizedDescriptionKey: "cannot add video output"])
+            session.commitConfiguration()
+            return
         }
         session.addOutput(output)
         session.commitConfiguration()
-
-        Task.detached(priority: .userInitiated) { [session] in
-            session.startRunning()
-        }
+        session.startRunning()
     }
 
     func stop() {
-        session.stopRunning()
+        guard runningDeviceID != nil else { return }
+        runningDeviceID = nil
+        control.async { [session] in session.stopRunning() }
     }
 
     func captureOutput(_ output: AVCaptureOutput,

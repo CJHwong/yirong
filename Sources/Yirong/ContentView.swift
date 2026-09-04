@@ -569,23 +569,24 @@ struct ContentView: View {
 
     /// Starts the chosen source, and stops whichever one was running.
     private func capture(_ source: FrameSourceID) {
-        sourceError = nil
         switch source {
         case .none:
+            // The error is left alone. Nothing selects `.none` but a capture
+            // that ended on its own, which sets the reason in the same breath,
+            // and clearing it here would wipe it before it is ever read.
             camera.stop()
             window.stop()
         case .camera(let deviceID):
+            sourceError = nil
             capturingWindow = false
+            guard camera.runningDeviceID != deviceID else { return }
             window.stop()
             camera.stop()
             guard let device = devices.first(where: { $0.uniqueID == deviceID }) else { return }
             UserDefaults.standard.set(deviceID, forKey: "SelectedCameraID")
-            do {
-                try camera.start(device: device)
-            } catch {
-                sourceError = error.localizedDescription
-            }
+            camera.start(device: device)
         case .window:
+            sourceError = nil
             // The running capture is left alone until a window is chosen, so
             // dismissing the picker costs nothing. macOS's own menu bar item
             // changes or stops the capture once one is running.
