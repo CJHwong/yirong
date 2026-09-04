@@ -101,8 +101,16 @@ public final class OnnxModel {
         defer { api.pointee.ReleaseSessionOptions(options) }
 
         if computeUnits != .cpuOnly {
-            let keys = ["ModelFormat", "MLComputeUnits"]
-            let values = ["MLProgram", computeUnits.rawValue]
+            var keys = ["ModelFormat", "MLComputeUnits"]
+            var values = ["MLProgram", computeUnits.rawValue]
+            // CoreML compiles the graph on first load, and without somewhere to
+            // keep the result it recompiles on every launch. xseg costs about
+            // seven seconds of that, since it splits into several partitions
+            // and each is compiled separately.
+            if let cache = Self.cacheDirectory(for: path) {
+                keys.append("ModelCacheDirectory")
+                values.append(cache)
+            }
             let keyBuffers = keys.map { strdup($0)! }
             let valueBuffers = values.map { strdup($0)! }
             defer {
@@ -179,6 +187,47 @@ public final class OnnxModel {
             shapes[name] = dims
         }
         self.inputShapes = shapes
+    }
+
+    /// Where CoreML keeps the compiled form of this model.
+    ///
+    /// onnxruntime does not check whether the ONNX file still matches what it
+    /// cached, so the key carries the file's size and modification date. A
+    /// replaced or regenerated model then lands on a different path instead of
+    /// loading a compilation of something else.
+    private static func cacheDirectory(for modelPath: String) -> String? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: modelPath),
+              let size = attributes[.size] as? Int,
+              let modified = attributes[.modificationDate] as? Date,
+              let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return nil }
+
+        let name = (modelPath as NSString).lastPathComponent
+        let key = "\(name)-\(size)-\(Int(modified.timeIntervalSince1970))"
+        let root = caches.appendingPathComponent("Yirong/CoreML")
+        let directory = root.appendingPathComponent(key)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            return nil
+        }
+        pruneStaleEntries(in: root, keeping: key, forModelNamed: name)
+        return directory.path
+    }
+
+    /// Removes cached compilations of earlier versions of the same model.
+    ///
+    /// The key carries the file's size and date, so regenerating a model leaves
+    /// its previous compilation orphaned. These run to hundreds of megabytes
+    /// each, so they cannot be left to accumulate.
+    private static func pruneStaleEntries(in root: URL, keeping key: String, forModelNamed name: String) {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: nil) else { return }
+        for entry in entries {
+            let candidate = entry.lastPathComponent
+            guard candidate != key, candidate.hasPrefix(name + "-") else { continue }
+            try? FileManager.default.removeItem(at: entry)
+        }
     }
 
     deinit {
