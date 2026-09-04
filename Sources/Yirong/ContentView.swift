@@ -227,6 +227,10 @@ struct ContentView: View {
                 LabeledContent("Sharpen") {
                     Slider(value: $engine.sharpness, in: 0...1.5)
                 }
+                LabeledContent("Colour match") {
+                    Slider(value: $engine.colourMatch, in: 0...1)
+                }
+                .help("Shifts the swapped face towards the lighting of the face it replaces. Usually subtle: the swapper already sees the target.")
             }
 
             Section("Performance") {
@@ -275,9 +279,7 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .help(face.name)
         .contextMenu {
-            if face.id != "Default.jpg" {
-                Button("Remove", role: .destructive) { gallery.remove(face) }
-            }
+            Button("Remove", role: .destructive) { gallery.remove(face) }
         }
     }
 

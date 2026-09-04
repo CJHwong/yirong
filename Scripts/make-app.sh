@@ -25,7 +25,7 @@ for lproj in "$ROOT/Localization"/*.lproj; do
 done
 
 # A face to start with, so the app does something before anything is chosen.
-cp "$ROOT/Resources/DefaultSource.jpg" "$APP/Contents/Resources/"
+cp -R "$ROOT/Resources/Samples" "$APP/Contents/Resources/"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 
 # The model set runs to several gigabytes, so it is not copied into the bundle.

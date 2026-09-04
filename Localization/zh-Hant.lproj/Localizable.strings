@@ -82,3 +82,5 @@
 "Shows the preview the way a mirror would. Exports keep the camera's own orientation." = "像照鏡子一樣顯示預覽。匯出時維持相機原本的方向。";
 "Getting the models" = "正在取得模型";
 "models.note" = "模型直接向發布者下載，適用他們的授權條款。本程式不轉散布這些模型。";
+"Colour match" = "膚色比對";
+"Shifts the swapped face towards the lighting of the face it replaces. Usually subtle: the swapper already sees the target." = "把換上的臉往被換掉那張臉的光線調整。效果通常不明顯，因為換臉模型本來就看得到目標。";

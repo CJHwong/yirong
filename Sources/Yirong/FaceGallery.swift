@@ -28,7 +28,7 @@ final class FaceGallery: ObservableObject {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Yirong/Faces")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        seedDefaultFace()
+        seedSamples()
         reload()
         // A remembered face may since have been removed, in which case fall
         // back rather than starting with nothing selected.
@@ -36,14 +36,26 @@ final class FaceGallery: ObservableObject {
         selectedID = faces.contains { $0.id == remembered } ? remembered : faces.first?.id
     }
 
-    /// The bundled face is copied in on first run, so the gallery is never empty
-    /// and the default behaves like any other entry.
-    private func seedDefaultFace() {
-        guard let bundled = Bundle.main.url(forResource: "DefaultSource", withExtension: "jpg")
+    /// Copies the bundled faces in on first run, so the gallery is never empty
+    /// and the app does something before anything has been chosen.
+    ///
+    /// Seeded once and recorded, rather than on every launch: a sample the user
+    /// deletes should stay deleted.
+    private func seedSamples() {
+        let seededKey = "SeededSamples"
+        guard !UserDefaults.standard.bool(forKey: seededKey) else { return }
+        defer { UserDefaults.standard.set(true, forKey: seededKey) }
+
+        guard let samples = Bundle.main.resourceURL?.appendingPathComponent("Samples"),
+              let contents = try? FileManager.default.contentsOfDirectory(
+                at: samples, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
         else { return }
-        let destination = directory.appendingPathComponent("Default.jpg")
-        guard !FileManager.default.fileExists(atPath: destination.path) else { return }
-        try? FileManager.default.copyItem(at: bundled, to: destination)
+
+        for sample in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let destination = directory.appendingPathComponent(sample.lastPathComponent)
+            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
+            try? FileManager.default.copyItem(at: sample, to: destination)
+        }
     }
 
     func reload() {
@@ -55,9 +67,12 @@ final class FaceGallery: ObservableObject {
         faces = contents
             .filter { NSImage(contentsOf: $0) != nil }
             .sorted { left, right in
-                // Default first, then newest, so a face just added is easy to find.
-                if left.lastPathComponent == "Default.jpg" { return true }
-                if right.lastPathComponent == "Default.jpg" { return false }
+                // Newest first, so a face just added is easy to find; the
+                // bundled samples fall to the end in their own order.
+                let leftSample = left.lastPathComponent.hasPrefix("Sample ")
+                let rightSample = right.lastPathComponent.hasPrefix("Sample ")
+                if leftSample != rightSample { return !leftSample }
+                if leftSample { return left.lastPathComponent < right.lastPathComponent }
                 return modified(left) > modified(right)
             }
             .map { url in

@@ -136,6 +136,15 @@ final class SwapEngine: ObservableObject {
             work.async { [state] in state.pipeline?.opacity = value }
         }
     }
+    /// How strongly the swapped face is matched to the lighting of the face it
+    /// replaces. Measured effect is small, since the swapper already sees the
+    /// target crop, but it is exposed so it can be judged on real footage.
+    @Published var colourMatch: Double = 0 {
+        didSet {
+            let amount = Float(colourMatch)
+            work.async { [state] in state.pipeline?.colourMatch = amount }
+        }
+    }
     @Published var sharpness: Double = 0.6 {
         didSet {
             // Capture the value here, on the main actor. Reading it from the
@@ -185,7 +194,7 @@ final class SwapEngine: ObservableObject {
         let settings = (occlusion: occlusionMask, skipPoor: skipPoorFaces,
                         mouth: mouthMask, mouthSize: Float(mouthMaskSize),
                         opacity: Float(opacity), sharpness: Float(sharpness),
-                        interval: fastDetect ? 3 : 1)
+                        interval: fastDetect ? 3 : 1, colour: Float(colourMatch))
         work.async { [state] in
             do {
                 let pipeline = try FaceSwapPipeline(modelsDirectory: directory)
@@ -196,6 +205,7 @@ final class SwapEngine: ObservableObject {
                 pipeline.opacity = settings.opacity
                 pipeline.sharpness = settings.sharpness
                 pipeline.detectionInterval = settings.interval
+                pipeline.colourMatch = settings.colour
                 state.pipeline = pipeline
                 if Self.tracing {
                     FileHandle.standardError.write(String(
