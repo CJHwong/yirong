@@ -122,6 +122,12 @@ struct ContentView: View {
                 }
                 .padding(.vertical, 2)
                 Button("Add Face…", action: chooseSource)
+                if let problem = gallery.lastError {
+                    Text(problem)
+                        .font(.caption)
+                        .foregroundStyle(Color.red)
+                        .lineLimit(3)
+                }
             }
 
             Section("Model") {
@@ -279,10 +285,28 @@ struct ContentView: View {
         panel.message = String(localized: "panel.addFace")
         panel.prompt = String(localized: "panel.add")
         panel.allowsMultipleSelection = true
+        gallery.lastError = nil
         guard panel.runModal() == .OK else { return }
         // Copied into the gallery, so a face survives its original being moved.
+        let previous = gallery.selectedID
+        var lastAdded: FaceGallery.Face?
         for url in panel.urls {
-            if let added = gallery.add(from: url) { engine.setSource(url: added.url) }
+            if let added = gallery.add(from: url) { lastAdded = added }
+        }
+        guard let lastAdded else { return }
+        engine.setSource(url: lastAdded.url)
+
+        // An image with no face in it must not take over the selection, or the
+        // swap simply stops with nothing on screen to say why.
+        Task {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            if !engine.lastSourceHadFace {
+                gallery.lastError = String(
+                    format: String(localized: "gallery.noFace"), lastAdded.name)
+                gallery.remove(lastAdded)
+                gallery.select(previous)
+                if let restored = gallery.selected { engine.setSource(url: restored.url) }
+            }
         }
     }
 }

@@ -66,9 +66,7 @@
 "status.noCamera" = "No camera found.";
 
 /* Held frame */
-"hold.moved" = "Face moved abruptly - holding last frame";
-"hold.angle" = "Poor angle - holding last frame";
-"hold.lost" = "Face lost - holding last frame";
+"hold.lost" = "Face lost";
 
 /* Source */
 "source.default" = "Default face";
@@ -78,3 +76,5 @@
 "Remove" = "Remove";
 "panel.addFace" = "Choose one or more photos to add";
 "panel.add" = "Add";
+"gallery.notAnImage" = "Could not read %@ as an image.";
+"gallery.noFace" = "No face found in %@, so it was not added.";

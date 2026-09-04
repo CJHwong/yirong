@@ -55,14 +55,10 @@ final class SwapEngine: ObservableObject {
     /// The occluder finishes loading after the preview has started.
     @Published var occluderReady = false
 
-    /// Why the frame is held, for the badge.
-    var holdReason: String {
-        if lastTimings.deformation > 0.15 || lastTimings.scaleChange > 0.12 {
-            return String(localized: "hold.moved")
-        }
-        if lastTimings.faceQuality < 0.3 { return String(localized: "hold.angle") }
-        return String(localized: "hold.lost")
-    }
+    /// Shown while a frame is held. One message whatever the cause: which
+    /// heuristic stopped the swap is of no use to whoever is looking at it.
+    var holdReason: String { String(localized: "hold.lost") }
+
     /// Repeats the last successfully swapped frame when detection drops out,
     /// instead of falling through to the untouched camera image. Without it a
     /// lost face shows the real one, which is both jarring and the opposite of
@@ -91,6 +87,9 @@ final class SwapEngine: ObservableObject {
     private var lastGoodImage: CGImage?
     private var lastGoodAt: Date?
     @Published var sourceLoaded = false
+    /// False when the last image chosen carried no detectable face, so the UI
+    /// can put the previous one back instead of leaving the swap silently off.
+    @Published var lastSourceHadFace = true
 
     @Published var swapEnabled = true {
         didSet { state.update(swapEnabled: swapEnabled) }
@@ -248,6 +247,7 @@ final class SwapEngine: ObservableObject {
                 state.update(sourceLoaded: found)
                 Task { @MainActor in
                     self.sourceLoaded = found
+                    self.lastSourceHadFace = found
                     self.status = String(
                         format: String(localized: found ? "status.source" : "status.noFaceInImage"),
                         url.lastPathComponent)

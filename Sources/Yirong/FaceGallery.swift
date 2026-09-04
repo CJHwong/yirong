@@ -16,6 +16,8 @@ final class FaceGallery: ObservableObject {
     }
 
     @Published private(set) var faces: [Face] = []
+    /// Set when adding fails, so a silent no-op is never the outcome.
+    @Published var lastError: String?
     @Published var selectedID: String?
 
     private let directory: URL
@@ -49,7 +51,7 @@ final class FaceGallery: ObservableObject {
             options: [.skipsHiddenFiles])) ?? []
 
         faces = contents
-            .filter { ["jpg", "jpeg", "png", "heic", "heif"].contains($0.pathExtension.lowercased()) }
+            .filter { NSImage(contentsOf: $0) != nil }
             .sorted { left, right in
                 // Default first, then newest, so a face just added is easy to find.
                 if left.lastPathComponent == "Default.jpg" { return true }
@@ -81,9 +83,18 @@ final class FaceGallery: ObservableObject {
             destination = directory.appendingPathComponent("\(base) \(suffix).\(ext)")
             suffix += 1
         }
+        // A file dragged from Photos or another app may need explicit access.
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        guard NSImage(contentsOf: source) != nil else {
+            lastError = String(format: String(localized: "gallery.notAnImage"),
+                               source.lastPathComponent)
+            return nil
+        }
         do {
             try FileManager.default.copyItem(at: source, to: destination)
         } catch {
+            lastError = error.localizedDescription
             return nil
         }
         reload()

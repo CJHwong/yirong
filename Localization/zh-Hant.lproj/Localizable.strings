@@ -66,9 +66,7 @@
 "status.noCamera" = "找不到相機。";
 
 /* Held frame */
-"hold.moved" = "臉部移動太快，畫面暫停";
-"hold.angle" = "角度太側，畫面暫停";
-"hold.lost" = "找不到臉孔，畫面暫停";
+"hold.lost" = "找不到臉孔";
 
 /* Source */
 "source.default" = "預設臉孔";
@@ -78,3 +76,5 @@
 "Remove" = "移除";
 "panel.addFace" = "選擇一張或多張照片加入";
 "panel.add" = "加入";
+"gallery.notAnImage" = "無法將 %@ 讀成圖片。";
+"gallery.noFace" = "%@ 裡找不到臉孔，未加入。";
