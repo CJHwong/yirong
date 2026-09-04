@@ -8,6 +8,7 @@ struct ContentView: View {
     @StateObject private var gallery = FaceGallery()
     @StateObject private var setup = ModelSetup(directory: ModelLocator.directory)
     @StateObject private var export = ExportController()
+    @StateObject private var recorder = Recorder()
     @State private var camera = CameraController()
     @State private var devices: [AVCaptureDevice] = []
     @State private var selectedDeviceID = ""
@@ -44,6 +45,12 @@ struct ContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .exportVideo)) { _ in
                 export.isPresented = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleRecording)) { _ in
+                toggleRecording()
+            }
+            .onChange(of: engine.previewImage) { _, image in
+                if let image, recorder.isRecording { recorder.append(image) }
             }
             .sheet(isPresented: $export.isPresented) { exportSheet }
     }
@@ -124,6 +131,18 @@ struct ContentView: View {
                         }
                     }
                     .animation(.easeInOut(duration: 0.2), value: countdown)
+                    .overlay(alignment: .topTrailing) {
+                        if recorder.isRecording {
+                            HStack(spacing: 6) {
+                                Circle().fill(.red).frame(width: 9, height: 9)
+                                Text(recordingTime).monospacedDigit()
+                            }
+                            .font(.caption)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(10)
+                        }
+                    }
                     .overlay(alignment: .top) {
                         if engine.holdingFrame {
                             Label(engine.holdReason, systemImage: "pause.circle")
@@ -173,6 +192,17 @@ struct ContentView: View {
             }
             .disabled(!engine.sourceLoaded)
             .help(engine.sourceLoaded ? "Turn face swapping on or off" : "Choose a source face first")
+        }
+
+        ToolbarItem {
+            Button(action: toggleRecording) {
+                Label(recorder.isRecording ? "Stop Recording" : "Record",
+                      systemImage: recorder.isRecording ? "stop.circle.fill" : "record.circle")
+            }
+            .disabled(engine.previewImage == nil)
+            .help(recorder.isRecording
+                  ? "Stop recording and save to Movies/Yirong (\u{2318}R)"
+                  : "Record the preview to Movies/Yirong (\u{2318}R)")
         }
 
         ToolbarItem {
@@ -315,6 +345,16 @@ struct ContentView: View {
 
     private func milliseconds(_ value: Double) -> String {
         value > 0 ? String(format: "%.0f ms", value) : "–"
+    }
+
+    private var recordingTime: String {
+        let seconds = Int(recorder.duration)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private func toggleRecording() {
+        guard let image = engine.previewImage else { return }
+        recorder.toggle(width: image.width, height: image.height)
     }
 
     // MARK: Export
@@ -542,6 +582,7 @@ extension Notification.Name {
     static let chooseSourceFace = Notification.Name("chooseSourceFace")
     static let takePhoto = Notification.Name("takePhoto")
     static let exportVideo = Notification.Name("exportVideo")
+    static let toggleRecording = Notification.Name("toggleRecording")
 }
 
 /// Finds the models.

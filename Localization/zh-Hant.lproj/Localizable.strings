@@ -103,3 +103,8 @@
 "export.remainingSeconds" = "大約還要 %d 秒";
 "export.remainingMinutes" = "大約還要 %d 分 %d 秒";
 "Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is." = "只要臉孔還找不到，就一直顯示前一格換好的畫面，不會露出真實的臉。關掉可看到相機原始畫面。";
+"Record" = "錄影";
+"Stop Recording" = "停止錄影";
+"Record the preview to Movies/Yirong (⌘R)" = "把預覽錄到「影片/Yirong」（⌘R）";
+"Stop recording and save to Movies/Yirong (⌘R)" = "停止並儲存到「影片/Yirong」（⌘R）";
+"record.cannotStart" = "無法開始錄影。";

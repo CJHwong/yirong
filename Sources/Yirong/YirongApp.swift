@@ -25,6 +25,11 @@ struct YirongApp: App {
                     NotificationCenter.default.post(name: .exportVideo, object: nil)
                 }
                 .keyboardShortcut("e", modifiers: .command)
+
+                Button("Record") {
+                    NotificationCenter.default.post(name: .toggleRecording, object: nil)
+                }
+                .keyboardShortcut("r", modifiers: .command)
             }
         }
     }

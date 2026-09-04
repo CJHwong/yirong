@@ -103,3 +103,8 @@
 "export.remainingSeconds" = "about %d seconds left";
 "export.remainingMinutes" = "about %d min %d s left";
 "Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is." = "Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is.";
+"Record" = "Record";
+"Stop Recording" = "Stop Recording";
+"Record the preview to Movies/Yirong (⌘R)" = "Record the preview to Movies/Yirong (⌘R)";
+"Stop recording and save to Movies/Yirong (⌘R)" = "Stop recording and save to Movies/Yirong (⌘R)";
+"record.cannotStart" = "Could not start recording.";
