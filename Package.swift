@@ -39,6 +39,12 @@ let package = Package(
             linkerSettings: ortLinker
         ),
         .executableTarget(
+            name: "swapvideo",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/swapvideo",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
             name: "pipebench",
             dependencies: ["FaceSwapKit"],
             path: "Sources/pipebench",
