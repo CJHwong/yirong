@@ -10,7 +10,16 @@ public final class FaceSwapPipeline {
     public let recognizer: FaceRecognizer
     public private(set) var swapper: FaceSwapper
     private var compositor: Compositor
+    private var enhancerCompositor: Compositor?
     private let modelsDirectory: URL
+
+    /// Optional face restoration. Far too slow for live preview at about 623ms
+    /// a frame; intended for stills and file export.
+    public private(set) var enhancer: FaceEnhancer?
+
+    /// How strongly the restored face replaces the swapped one. facefusion
+    /// defaults to 80%, since full strength tends to look plastic.
+    public var enhancerBlend: Float = 0.8
     private let tracker = FaceTracker()
 
     private var sourceEmbedding: [Float]?
@@ -42,7 +51,10 @@ public final class FaceSwapPipeline {
         public var detectMilliseconds: Double = 0
         public var swapMilliseconds: Double = 0
         public var compositeMilliseconds: Double = 0
-        public var totalMilliseconds: Double { detectMilliseconds + swapMilliseconds + compositeMilliseconds }
+        public var enhanceMilliseconds: Double = 0
+        public var totalMilliseconds: Double {
+            detectMilliseconds + swapMilliseconds + compositeMilliseconds + enhanceMilliseconds
+        }
     }
 
     public private(set) var lastTimings = Timings()
@@ -55,6 +67,18 @@ public final class FaceSwapPipeline {
             modelPath: modelsDirectory.appendingPathComponent("w600k_r50_112.onnx").path)
         swapper = try FaceSwapper(spec: spec, modelsDirectory: modelsDirectory)
         compositor = Compositor(patchSize: spec.cropSize)
+    }
+
+    /// Loads the restoration model. Call once; it costs a couple of seconds.
+    public func enableEnhancer(spec: FaceEnhancer.Spec = .gfpgan14) throws {
+        guard enhancer == nil else { return }
+        enhancer = try FaceEnhancer(spec: spec, modelsDirectory: modelsDirectory)
+        enhancerCompositor = Compositor(patchSize: spec.size)
+    }
+
+    public func disableEnhancer() {
+        enhancer = nil
+        enhancerCompositor = nil
     }
 
     /// Swaps in a different swapper model. The source embedding is kept, since
@@ -113,6 +137,16 @@ public final class FaceSwapPipeline {
             clock = Date()
             compositor.paste(patch: patch, transform: transform, into: &output)
             timings.compositeMilliseconds += Date().timeIntervalSince(clock) * 1000
+
+            if let enhancer, let enhancerCompositor {
+                clock = Date()
+                // Restore from the composited frame, not the raw patch, so the
+                // model sees what is actually on screen at its own 512 crop.
+                let (restored, restoreTransform) = try enhancer.enhance(face: target, in: output)
+                enhancerCompositor.paste(patch: restored, transform: restoreTransform,
+                                         into: &output, blend: enhancerBlend)
+                timings.enhanceMilliseconds += Date().timeIntervalSince(clock) * 1000
+            }
         }
         lastTimings = timings
         return output

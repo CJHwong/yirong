@@ -34,6 +34,13 @@ do {
         pipeline.sharpness = Float(arguments[index + 1]) ?? 0.6
     }
     print("sharpness: \(pipeline.sharpness)")
+    if arguments.contains("--enhance") {
+        try pipeline.enableEnhancer()
+        if let index = arguments.firstIndex(of: "--enhance-blend"), index + 1 < arguments.count {
+            pipeline.enhancerBlend = Float(arguments[index + 1]) ?? 0.8
+        }
+        print("enhancer: \(pipeline.enhancer!.spec.displayName) blend \(pipeline.enhancerBlend)")
+    }
     print("model: \(spec.displayName) (\(spec.cropSize)px crop)")
 
     let sourceFaces = try pipeline.detector.detect(in: sourceImage)
@@ -50,9 +57,10 @@ do {
 
     let output = try pipeline.process(targetImage, allFaces: allFaces)
     let timings = pipeline.lastTimings
-    print(String(format: "detect %6.1f ms | swap %6.1f ms | composite %6.1f ms | total %6.1f ms",
+    print(String(format: "detect %6.1f | swap %6.1f | composite %6.1f | enhance %6.1f | total %6.1f ms",
                  timings.detectMilliseconds, timings.swapMilliseconds,
-                 timings.compositeMilliseconds, timings.totalMilliseconds))
+                 timings.compositeMilliseconds, timings.enhanceMilliseconds,
+                 timings.totalMilliseconds))
 
     guard ImageIOHelper.save(output, to: URL(fileURLWithPath: arguments[3])) else {
         throw OnnxError.runtime("cannot write \(arguments[3])")

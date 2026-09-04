@@ -174,7 +174,10 @@ public struct Compositor {
         return top * (1 - fy) + bottom * fy
     }
 
-    public func paste(patch: ImageBuffer, transform: Affine, into frame: inout ImageBuffer) {
+    /// `blend` scales the whole effect: 1 pastes the patch fully, lower values
+    /// mix it with what was already there. GFPGAN is usually blended rather than
+    /// applied outright, since full strength can look plastic.
+    public func paste(patch: ImageBuffer, transform: Affine, into frame: inout ImageBuffer, blend: Float = 1) {
         let inverse = transform.inverted()
         let corners = [
             SIMD2<Float>(0, 0),
@@ -210,7 +213,7 @@ public struct Compositor {
                     for x in left..<right {
                         defer { sampleX += transform.m.0; sampleY += transform.m.3 }
 
-                        let alpha = featherAt(x: sampleX, y: sampleY)
+                        let alpha = featherAt(x: sampleX, y: sampleY) * blend
                         guard alpha > 0.002 else { continue }
 
                         let px = Int(sampleX), py = Int(sampleY)
