@@ -5,7 +5,7 @@
     <key>CFBundleName</key>
     <string>Yirong</string>
     <key>CFBundleDisplayName</key>
-    <string>Deep Live Cam</string>
+    <string>易容 Yirong</string>
     <key>CFBundleIdentifier</key>
     <string>sh.hoss.yirong</string>
     <key>CFBundleExecutable</key>
@@ -21,6 +21,6 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSCameraUsageDescription</key>
-    <string>Deep Live Cam reads your camera to swap the face in the live preview.</string>
+    <string>易容 reads your camera to swap the face in the live preview.</string>
 </dict>
 </plist>

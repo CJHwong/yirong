@@ -16,7 +16,7 @@ let ortLinker: [LinkerSetting] = [
 ]
 
 let package = Package(
-    name: "YirongSwift",
+    name: "Yirong",
     platforms: [.macOS(.v14)],
     targets: [
         .systemLibrary(name: "COnnxRuntime", path: "Sources/COnnxRuntime"),

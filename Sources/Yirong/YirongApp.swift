@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct YirongApp: App {
     var body: some Scene {
-        WindowGroup("Deep Live Cam") {
+        WindowGroup("易容 Yirong") {
             ContentView()
         }
         .commands {

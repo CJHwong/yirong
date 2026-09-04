@@ -1,6 +1,9 @@
-# yirong-swift
+# yirong
 
-A native macOS face-swap app. Built with
+A native macOS face-swap app.
+
+易容術 is the art of disguise from wuxia: altering your appearance to pass
+as someone else. Built with
 SwiftUI, AVFoundation capture and Metal compositing, while keeping the same
 ONNX models and the same CoreML execution provider.
 

@@ -19,7 +19,7 @@ struct ContentView: View {
                 settings
                     .inspectorColumnWidth(min: 240, ideal: 280, max: 340)
             }
-            .navigationTitle("Deep Live Cam")
+            .navigationTitle("易容 Yirong")
             .navigationSubtitle(subtitle)
             .frame(minWidth: 760, minHeight: 520)
             .onAppear(perform: start)
