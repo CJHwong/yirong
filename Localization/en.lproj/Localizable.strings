@@ -88,3 +88,4 @@
 "Add the current camera frame to the gallery (⌘⇧P)" = "Add the current camera frame to the gallery (⌘⇧P)";
 "gallery.cannotSavePhoto" = "Could not save the photo.";
 "gallery.photoNoFace" = "No face found in that photo, so it was not kept.";
+"Counts down from three, then adds the camera frame to the gallery (⌘⇧P)" = "Counts down from three, then adds the camera frame to the gallery (⌘⇧P)";

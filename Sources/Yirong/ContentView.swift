@@ -12,6 +12,8 @@ struct ContentView: View {
     @State private var selectedDeviceID = ""
     @State private var cameraError: String?
     @State private var showInspector = true
+    /// Seconds left before the shutter, or nil when not counting down.
+    @State private var countdown: Int?
 
     var body: some View {
         Group {
@@ -102,6 +104,21 @@ struct ContentView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .scaleEffect(x: engine.mirrorPreview ? -1 : 1, y: 1)
+                    .overlay {
+                        if let countdown {
+                            ZStack {
+                                Circle()
+                                    .fill(.black.opacity(0.45))
+                                    .frame(width: 132, height: 132)
+                                Text("\(countdown)")
+                                    .font(.system(size: 78, weight: .light, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .contentTransition(.numericText(countsDown: true))
+                            }
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.2), value: countdown)
                     .overlay(alignment: .top) {
                         if engine.holdingFrame {
                             Label(engine.holdReason, systemImage: "pause.circle")
@@ -142,8 +159,8 @@ struct ContentView: View {
             Button(action: takePhoto) {
                 Label("Take Photo", systemImage: "camera")
             }
-            .disabled(engine.previewImage == nil)
-            .help("Add the current camera frame to the gallery (\u{2318}\u{21E7}P)")
+            .disabled(engine.previewImage == nil || countdown != nil)
+            .help("Counts down from three, then adds the camera frame to the gallery (\u{2318}\u{21E7}P)")
 
             Toggle(isOn: $engine.swapEnabled) {
                 Label(engine.swapEnabled ? "Swapping" : "Swap Off",
@@ -187,8 +204,8 @@ struct ContentView: View {
                 .padding(.vertical, 2)
                 HStack {
                     Button("Add Face…", action: chooseSource)
-                    Button("Take Photo", action: takePhoto)
-                        .disabled(engine.previewImage == nil)
+                    Button(countdown == nil ? "Take Photo" : "…", action: takePhoto)
+                        .disabled(engine.previewImage == nil || countdown != nil)
                 }
                 if let problem = gallery.lastError {
                     Text(problem)
@@ -353,19 +370,44 @@ struct ContentView: View {
         }
     }
 
-    /// Captures the current camera frame as a source face.
+    /// Counts down, then captures the current camera frame as a source face.
+    ///
+    /// Swapping is turned off for the duration so you can see your own face
+    /// while framing the shot, and put back afterwards. The capture itself
+    /// always uses the unswapped frame, so this is purely so the preview shows
+    /// what is about to be photographed.
     private func takePhoto() {
+        guard countdown == nil else { return }
         gallery.lastError = nil
+        let wasSwapping = engine.swapEnabled
+        engine.swapEnabled = false
+
+        Task {
+            for remaining in stride(from: 3, through: 1, by: -1) {
+                countdown = remaining
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            countdown = nil
+            capture(restoringSwapTo: wasSwapping)
+        }
+    }
+
+    private func capture(restoringSwapTo wasSwapping: Bool) {
         let tracing = ProcessInfo.processInfo.environment["YR_TRACE"] == "1"
         guard let photo = engine.capturePhoto() else {
+            engine.swapEnabled = wasSwapping
             if tracing { FileHandle.standardError.write("trace-photo no frame available\n".data(using: .utf8)!) }
             return
         }
         if tracing {
             FileHandle.standardError.write("trace-photo captured \(photo.width)x\(photo.height)\n".data(using: .utf8)!)
         }
+
         let previous = gallery.selectedID
-        guard let added = gallery.add(photo: photo) else { return }
+        guard let added = gallery.add(photo: photo) else {
+            engine.swapEnabled = wasSwapping
+            return
+        }
         engine.setSource(url: added.url)
 
         // A photograph with no usable face is discarded rather than left
@@ -379,6 +421,7 @@ struct ContentView: View {
                 gallery.select(previous)
                 if let restored = gallery.selected { engine.setSource(url: restored.url) }
             }
+            engine.swapEnabled = wasSwapping
         }
     }
 

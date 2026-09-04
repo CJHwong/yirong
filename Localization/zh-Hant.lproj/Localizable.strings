@@ -88,3 +88,4 @@
 "Add the current camera frame to the gallery (⌘⇧P)" = "把目前的相機畫面加入臉孔庫（⌘⇧P）";
 "gallery.cannotSavePhoto" = "無法儲存照片。";
 "gallery.photoNoFace" = "照片裡找不到臉孔，未保留。";
+"Counts down from three, then adds the camera frame to the gallery (⌘⇧P)" = "倒數三秒後，把相機畫面加入臉孔庫（⌘⇧P）";
