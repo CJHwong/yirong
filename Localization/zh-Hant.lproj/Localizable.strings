@@ -46,7 +46,6 @@
 /* Help */
 "Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame." = "讓手或物體留在臉的前面，不會被換臉蓋掉。每格約多花 28 毫秒。";
 "Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face." = "臉轉得太側，或形狀突然改變到換臉會跑掉時，凍結畫面，避免露出真實的臉。";
-"Repeats the last swapped frame for up to 2 seconds instead of showing the real face." = "最多重複前一格換好的畫面 2 秒，不直接顯示真實的臉。";
 "Preserves the real mouth so speech looks right. Costs about 7 ms a frame." = "保留真實的嘴部，說話時看起來才自然。每格約多花 7 毫秒。";
 "Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement." = "每格約省 15 毫秒，快約兩成。對齊會用到最多兩格前的特徵點，動作快時換臉會跟不上。";
 
@@ -92,3 +91,15 @@
 "Add Face" = "加入臉孔";
 "Add a face from a photo on disk (⌘O)" = "從檔案加入臉孔（⌘O）";
 "Take a face with the camera, after counting down from three (⌘⇧P)" = "倒數三秒後用相機拍一張臉孔（⌘⇧P）";
+"Export Video" = "匯出影片";
+"Export Video…" = "匯出影片…";
+"Choose Video…" = "選擇影片…";
+"Restore detail (slow)" = "修復細節（慢）";
+"Runs GFPGAN over every frame. Far too slow for the live preview, but worth it for a file." = "對每一格執行 GFPGAN。即時預覽跑不動，但匯出檔案值得。";
+"export.note" = "使用臉孔庫目前選取的臉。聲音會原樣複製。";
+"export.chooseInput" = "選擇要換臉的影片";
+"export.chooseOutput" = "輸出檔案位置";
+"export.noSourceFace" = "選取的臉孔圖片裡找不到臉。";
+"export.remainingSeconds" = "大約還要 %d 秒";
+"export.remainingMinutes" = "大約還要 %d 分 %d 秒";
+"Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is." = "只要臉孔還找不到，就一直顯示前一格換好的畫面，不會露出真實的臉。關掉可看到相機原始畫面。";

@@ -100,11 +100,13 @@ final class SwapEngine: ObservableObject {
         }
     }
 
-    /// How long to keep repeating. Past this the live frame comes back, so a
-    /// preview cannot sit frozen forever after someone leaves the shot.
-    private let maximumHold: TimeInterval = 2.0
+    /// Held for as long as the face is missing, with no time limit.
+    ///
+    /// A limit meant the real face appeared once it expired, which is the one
+    /// outcome this exists to prevent. A frozen preview is obvious, and says so
+    /// on screen; a frame of the real face is not obvious and cannot be undone.
+    /// Turn the setting off to see the camera as it is.
     private var lastGoodImage: CGImage?
-    private var lastGoodAt: Date?
     @Published var sourceLoaded = false
     /// False when the last image chosen carried no detectable face, so the UI
     /// can put the previous one back instead of leaving the swap silently off.
@@ -235,7 +237,6 @@ final class SwapEngine: ObservableObject {
     /// A new source face invalidates whatever was being held.
     private func clearHeldFrame() {
         lastGoodImage = nil
-        lastGoodAt = nil
         holdingFrame = false
     }
 
@@ -365,17 +366,13 @@ final class SwapEngine: ObservableObject {
 
         if swapped {
             lastGoodImage = image
-            lastGoodAt = Date()
             holdingFrame = false
             previewImage = image
             return
         }
 
         // Nothing was swapped. Hold only if a swap was expected at all.
-        guard wanted, holdOnLostFace,
-              let held = lastGoodImage, let since = lastGoodAt,
-              Date().timeIntervalSince(since) < maximumHold
-        else {
+        guard wanted, holdOnLostFace, let held = lastGoodImage else {
             holdingFrame = false
             previewImage = image
             return

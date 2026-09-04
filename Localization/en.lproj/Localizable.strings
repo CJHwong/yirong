@@ -46,7 +46,6 @@
 /* Help */
 "Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame." = "Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame.";
 "Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face." = "Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face.";
-"Repeats the last swapped frame for up to 2 seconds instead of showing the real face." = "Repeats the last swapped frame for up to 2 seconds instead of showing the real face.";
 "Preserves the real mouth so speech looks right. Costs about 7 ms a frame." = "Preserves the real mouth so speech looks right. Costs about 7 ms a frame.";
 "Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement." = "Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement.";
 
@@ -92,3 +91,15 @@
 "Add Face" = "Add Face";
 "Add a face from a photo on disk (⌘O)" = "Add a face from a photo on disk (⌘O)";
 "Take a face with the camera, after counting down from three (⌘⇧P)" = "Take a face with the camera, after counting down from three (⌘⇧P)";
+"Export Video" = "Export Video";
+"Export Video…" = "Export Video…";
+"Choose Video…" = "Choose Video…";
+"Restore detail (slow)" = "Restore detail (slow)";
+"Runs GFPGAN over every frame. Far too slow for the live preview, but worth it for a file." = "Runs GFPGAN over every frame. Far too slow for the live preview, but worth it for a file.";
+"export.note" = "The face currently selected in the gallery is the one used. Audio is copied through untouched.";
+"export.chooseInput" = "Choose a video to swap";
+"export.chooseOutput" = "Where to save the result";
+"export.noSourceFace" = "No face found in the selected gallery image.";
+"export.remainingSeconds" = "about %d seconds left";
+"export.remainingMinutes" = "about %d min %d s left";
+"Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is." = "Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is.";

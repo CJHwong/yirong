@@ -13,6 +13,8 @@ guard arguments.count >= 4 else {
       --enhance           run GFPGAN restoration on every frame
       --enhance-blend <f> restoration strength, default 0.8
       --sharpness <f>     unsharp on the swapped patch, default 0.6
+      --occlusion         keep whatever is in front of the face
+      --mouth-mask        keep the target's own mouth
       --all-faces         swap every face, not just the largest
     """)
     exit(2)
@@ -38,6 +40,19 @@ do {
     guard try pipeline.setSource(sourceImage) else {
         throw OnnxError.runtime("no face found in the source image")
     }
+    // The optional models are attached explicitly: the pipeline no longer loads
+    // them up front, so that the app can start before they arrive.
+    let models = root.appendingPathComponent("Models")
+    if arguments.contains("--occlusion") {
+        pipeline.occlusionMaskEnabled = true
+        pipeline.attach(occluder: try FaceOccluder(
+            modelPath: models.appendingPathComponent("xseg_1_b1.onnx").path))
+    }
+    if arguments.contains("--mouth-mask") {
+        pipeline.mouthMaskEnabled = true
+        pipeline.attach(landmarkDetector: try LandmarkDetector(
+            modelPath: models.appendingPathComponent("2d106det_192.onnx").path))
+    }
     if arguments.contains("--enhance") {
         try pipeline.enableEnhancer()
         if let value = flag("--enhance-blend"), let blend = Float(value) { pipeline.enhancerBlend = blend }
@@ -45,7 +60,8 @@ do {
 
     print("model \(spec.displayName)"
           + (pipeline.enhancer != nil ? " + \(pipeline.enhancer!.spec.displayName)" : "")
-          + ", sharpness \(pipeline.sharpness)")
+          + ", occlusion \(pipeline.occlusionMaskEnabled)"
+          + ", mouth mask \(pipeline.mouthMaskEnabled)")
 
     let exporter = VideoExporter(pipeline: pipeline)
     let started = Date()

@@ -18,6 +18,13 @@ struct YirongApp: App {
                     NotificationCenter.default.post(name: .takePhoto, object: nil)
                 }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("Export Video…") {
+                    NotificationCenter.default.post(name: .exportVideo, object: nil)
+                }
+                .keyboardShortcut("e", modifiers: .command)
             }
         }
     }
