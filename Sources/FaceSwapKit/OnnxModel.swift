@@ -1,0 +1,264 @@
+import Foundation
+import COnnxRuntime
+
+public enum OnnxError: Error, CustomStringConvertible {
+    case runtime(String)
+
+    public var description: String {
+        switch self {
+        case .runtime(let message): return message
+        }
+    }
+}
+
+/// Process-wide onnxruntime handle. Creating an environment is expensive and
+/// onnxruntime expects it to outlive every session made from it.
+public final class OnnxRuntime {
+    public static let shared = OnnxRuntime()
+
+    let api: UnsafePointer<OrtApi>
+    let env: OpaquePointer
+
+    private init() {
+        guard let api = OrtGetApiBase().pointee.GetApi(UInt32(ORT_API_VERSION)) else {
+            fatalError("onnxruntime returned no API for version \(ORT_API_VERSION)")
+        }
+        self.api = api
+        var env: OpaquePointer?
+        if let status = api.pointee.CreateEnv(ORT_LOGGING_LEVEL_ERROR, "FaceSwapKit", &env) {
+            let message = String(cString: api.pointee.GetErrorMessage(status)!)
+            api.pointee.ReleaseStatus(status)
+            fatalError("CreateEnv failed: \(message)")
+        }
+        self.env = env!
+    }
+
+    func check(_ status: OpaquePointer?, _ context: @autoclosure () -> String) throws {
+        guard let status else { return }
+        let message = String(cString: api.pointee.GetErrorMessage(status)!)
+        api.pointee.ReleaseStatus(status)
+        throw OnnxError.runtime("\(context()): \(message)")
+    }
+}
+
+/// A dense float tensor. Everything in this pipeline is float32 at the graph
+/// boundary, even where the weights are fp16.
+public struct Tensor {
+    public var shape: [Int64]
+    public var data: [Float]
+
+    public init(shape: [Int64], data: [Float]) {
+        self.shape = shape
+        self.data = data
+    }
+
+    public init(shape: [Int64], repeating value: Float = 0) {
+        self.shape = shape
+        self.data = [Float](repeating: value, count: Int(shape.reduce(1, *)))
+    }
+
+    public var count: Int { data.count }
+}
+
+/// Compute unit selection for the CoreML provider.
+///
+/// `CPUAndGPU` is deliberate. `ALL` lets CoreML schedule onto the Neural
+/// Engine, which is slower for these convolution graphs: 96ms against 63ms for
+/// inswapper on an M1 Pro. `MLProgram` is likewise not optional. The older
+/// NeuralNetwork format rejects fp16 Cast nodes and drops the whole graph to
+/// the CPU, which costs about 1050ms per swap.
+public enum ComputeUnits: String {
+    case cpuAndGPU = "CPUAndGPU"
+    case all = "ALL"
+    case cpuAndNeuralEngine = "CPUAndNeuralEngine"
+    case cpuOnly = "CPUOnly"
+}
+
+public final class OnnxModel {
+    private let runtime = OnnxRuntime.shared
+    private let session: OpaquePointer
+    private let allocator: UnsafeMutablePointer<OrtAllocator>
+    private let memoryInfo: OpaquePointer
+
+    public let inputNames: [String]
+    public let outputNames: [String]
+    /// Declared input shapes. A dimension of -1 means the graph left it dynamic,
+    /// which CoreML cannot compile; see Scripts/the model preparation.
+    public let inputShapes: [String: [Int64]]
+
+    private let inputNameBuffers: [UnsafeMutablePointer<CChar>]
+    private let outputNameBuffers: [UnsafeMutablePointer<CChar>]
+
+    public init(path: String, computeUnits: ComputeUnits = .cpuAndGPU) throws {
+        let api = runtime.api
+
+        guard FileManager.default.fileExists(atPath: path) else {
+            throw OnnxError.runtime("model not found at \(path)")
+        }
+
+        var options: OpaquePointer?
+        try runtime.check(api.pointee.CreateSessionOptions(&options), "CreateSessionOptions")
+        defer { api.pointee.ReleaseSessionOptions(options) }
+
+        if computeUnits != .cpuOnly {
+            let keys = ["ModelFormat", "MLComputeUnits"]
+            let values = ["MLProgram", computeUnits.rawValue]
+            let keyBuffers = keys.map { strdup($0)! }
+            let valueBuffers = values.map { strdup($0)! }
+            defer {
+                keyBuffers.forEach { free($0) }
+                valueBuffers.forEach { free($0) }
+            }
+            var keyPointers: [UnsafePointer<CChar>?] = keyBuffers.map { UnsafePointer($0) }
+            var valuePointers: [UnsafePointer<CChar>?] = valueBuffers.map { UnsafePointer($0) }
+            try runtime.check(
+                api.pointee.SessionOptionsAppendExecutionProvider(
+                    options, "CoreML", &keyPointers, &valuePointers, keys.count),
+                "AppendExecutionProvider(CoreML)")
+        }
+
+        var session: OpaquePointer?
+        try runtime.check(api.pointee.CreateSession(runtime.env, path, options, &session), "CreateSession(\(path))")
+        self.session = session!
+
+        var allocator: UnsafeMutablePointer<OrtAllocator>?
+        try runtime.check(api.pointee.GetAllocatorWithDefaultOptions(&allocator), "GetAllocator")
+        self.allocator = allocator!
+
+        var memoryInfo: OpaquePointer?
+        try runtime.check(
+            api.pointee.CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &memoryInfo),
+            "CreateCpuMemoryInfo")
+        self.memoryInfo = memoryInfo!
+
+        var inputCount = 0
+        try runtime.check(api.pointee.SessionGetInputCount(self.session, &inputCount), "SessionGetInputCount")
+        var outputCount = 0
+        try runtime.check(api.pointee.SessionGetOutputCount(self.session, &outputCount), "SessionGetOutputCount")
+
+        var inputBuffers: [UnsafeMutablePointer<CChar>] = []
+        for index in 0..<inputCount {
+            var name: UnsafeMutablePointer<CChar>?
+            try runtime.check(
+                api.pointee.SessionGetInputName(self.session, index, self.allocator, &name),
+                "SessionGetInputName(\(index))")
+            inputBuffers.append(strdup(name!)!)
+            _ = api.pointee.AllocatorFree(self.allocator, name)
+        }
+        var outputBuffers: [UnsafeMutablePointer<CChar>] = []
+        for index in 0..<outputCount {
+            var name: UnsafeMutablePointer<CChar>?
+            try runtime.check(
+                api.pointee.SessionGetOutputName(self.session, index, self.allocator, &name),
+                "SessionGetOutputName(\(index))")
+            outputBuffers.append(strdup(name!)!)
+            _ = api.pointee.AllocatorFree(self.allocator, name)
+        }
+
+        self.inputNameBuffers = inputBuffers
+        self.outputNameBuffers = outputBuffers
+        self.inputNames = inputBuffers.map { String(cString: $0) }
+        self.outputNames = outputBuffers.map { String(cString: $0) }
+
+        var shapes: [String: [Int64]] = [:]
+        for (index, name) in self.inputNames.enumerated() {
+            var typeInfo: OpaquePointer?
+            try runtime.check(
+                api.pointee.SessionGetInputTypeInfo(self.session, index, &typeInfo),
+                "SessionGetInputTypeInfo(\(index))")
+            defer { api.pointee.ReleaseTypeInfo(typeInfo) }
+            var tensorInfo: OpaquePointer?
+            try runtime.check(
+                api.pointee.CastTypeInfoToTensorInfo(typeInfo, &tensorInfo),
+                "CastTypeInfoToTensorInfo")
+            guard let tensorInfo else { continue }
+            var dimensionCount = 0
+            try runtime.check(api.pointee.GetDimensionsCount(tensorInfo, &dimensionCount), "GetDimensionsCount")
+            var dims = [Int64](repeating: 0, count: dimensionCount)
+            try runtime.check(api.pointee.GetDimensions(tensorInfo, &dims, dimensionCount), "GetDimensions")
+            shapes[name] = dims
+        }
+        self.inputShapes = shapes
+    }
+
+    deinit {
+        runtime.api.pointee.ReleaseSession(session)
+        runtime.api.pointee.ReleaseMemoryInfo(memoryInfo)
+        inputNameBuffers.forEach { free($0) }
+        outputNameBuffers.forEach { free($0) }
+    }
+
+    /// Runs the model. `inputs` is keyed by the graph's own input names.
+    public func run(_ inputs: [String: Tensor]) throws -> [String: Tensor] {
+        let api = runtime.api
+
+        // onnxruntime borrows the input buffers for the duration of Run, so the
+        // storage has to stay put. Copying into manually managed memory keeps
+        // Swift's array machinery from moving it underneath the call.
+        var backingStores: [UnsafeMutableBufferPointer<Float>] = []
+        var values: [OpaquePointer?] = []
+        defer {
+            for value in values where value != nil { api.pointee.ReleaseValue(value) }
+            for store in backingStores { store.deallocate() }
+        }
+
+        for name in inputNames {
+            guard let tensor = inputs[name] else {
+                throw OnnxError.runtime("missing input '\(name)'; model expects \(inputNames)")
+            }
+            let store = UnsafeMutableBufferPointer<Float>.allocate(capacity: tensor.data.count)
+            _ = store.initialize(from: tensor.data)
+            backingStores.append(store)
+
+            var shape = tensor.shape
+            var value: OpaquePointer?
+            try runtime.check(
+                api.pointee.CreateTensorWithDataAsOrtValue(
+                    memoryInfo, store.baseAddress, store.count * MemoryLayout<Float>.size,
+                    &shape, shape.count, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &value),
+                "CreateTensorWithDataAsOrtValue(\(name))")
+            values.append(value)
+        }
+
+        var inputPointers: [UnsafePointer<CChar>?] = inputNameBuffers.map { UnsafePointer($0) }
+        var outputPointers: [UnsafePointer<CChar>?] = outputNameBuffers.map { UnsafePointer($0) }
+        var outputValues = [OpaquePointer?](repeating: nil, count: outputNames.count)
+
+        try runtime.check(
+            api.pointee.Run(
+                session, nil,
+                &inputPointers, &values, inputNames.count,
+                &outputPointers, outputNames.count,
+                &outputValues),
+            "Run")
+
+        defer {
+            for value in outputValues where value != nil { api.pointee.ReleaseValue(value) }
+        }
+
+        var results: [String: Tensor] = [:]
+        for (index, name) in outputNames.enumerated() {
+            guard let value = outputValues[index] else { continue }
+
+            var typeInfo: OpaquePointer?
+            try runtime.check(api.pointee.GetTensorTypeAndShape(value, &typeInfo), "GetTensorTypeAndShape")
+            defer { api.pointee.ReleaseTensorTypeAndShapeInfo(typeInfo) }
+
+            var dimensionCount = 0
+            try runtime.check(api.pointee.GetDimensionsCount(typeInfo, &dimensionCount), "GetDimensionsCount")
+            var shape = [Int64](repeating: 0, count: dimensionCount)
+            try runtime.check(api.pointee.GetDimensions(typeInfo, &shape, dimensionCount), "GetDimensions")
+
+            var elementCount = 0
+            try runtime.check(
+                api.pointee.GetTensorShapeElementCount(typeInfo, &elementCount),
+                "GetTensorShapeElementCount")
+
+            var raw: UnsafeMutableRawPointer?
+            try runtime.check(api.pointee.GetTensorMutableData(value, &raw), "GetTensorMutableData")
+            let floats = raw!.bindMemory(to: Float.self, capacity: elementCount)
+            results[name] = Tensor(shape: shape, data: Array(UnsafeBufferPointer(start: floats, count: elementCount)))
+        }
+        return results
+    }
+}

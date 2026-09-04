@@ -1,0 +1,42 @@
+// swift-tools-version:5.9
+import PackageDescription
+
+let ortLib = "Vendor/onnxruntime/lib"
+// The dylib sits in the source tree during development. Binaries land at
+// different depths (.build/<triple>/<config>/ for executables, one .xctest
+// bundle deeper for tests), so both layouts get an rpath. A shipped .app
+// instead carries the dylib in Contents/Frameworks.
+let ortLinker: [LinkerSetting] = [
+    .unsafeFlags([
+        "-L\(ortLib)", "-lonnxruntime",
+        "-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../../\(ortLib)",
+        "-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../../../../../\(ortLib)",
+        "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+    ])
+]
+
+let package = Package(
+    name: "YirongSwift",
+    platforms: [.macOS(.v14)],
+    targets: [
+        .systemLibrary(name: "COnnxRuntime", path: "Sources/COnnxRuntime"),
+        .target(
+            name: "FaceSwapKit",
+            dependencies: ["COnnxRuntime"],
+            path: "Sources/FaceSwapKit",
+            linkerSettings: ortLinker
+        ),
+        .testTarget(
+            name: "FaceSwapKitTests",
+            dependencies: ["FaceSwapKit"],
+            path: "Tests/FaceSwapKitTests",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
+            name: "ortprobe",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/ortprobe",
+            linkerSettings: ortLinker
+        ),
+    ]
+)

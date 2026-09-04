@@ -1,0 +1,6 @@
+module COnnxRuntime {
+    header "../../Vendor/onnxruntime/include/onnxruntime_c_api.h"
+    header "../../Vendor/onnxruntime/include/coreml_provider_factory.h"
+    link "onnxruntime"
+    export *
+}

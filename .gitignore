@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+.DS_Store
+
+# Vendored onnxruntime: fetched by Scripts/fetch-deps.sh
+Vendor/onnxruntime/
+
+# Models are large and separately licensed
+Models/*.onnx
