@@ -136,6 +136,26 @@ public struct ImageBuffer {
         return Tensor(shape: [1, 3, Int64(height), Int64(width)], data: data)
     }
 
+    /// Interleaved NHWC float tensor in RGB order, scaled to 0...1.
+    /// The occluder wants this layout rather than the planar one every other
+    /// model here uses.
+    public func blobNHWC() -> Tensor {
+        let pixelCount = width * height
+        var data = [Float](repeating: 0, count: pixelCount * 3)
+        data.withUnsafeMutableBufferPointer { output in
+            pixels.withUnsafeBufferPointer { input in
+                for index in 0..<pixelCount {
+                    let source = index * Self.channels
+                    let target = index * 3
+                    output[target] = Float(input[source + 2]) / 255      // R
+                    output[target + 1] = Float(input[source + 1]) / 255  // G
+                    output[target + 2] = Float(input[source]) / 255      // B
+                }
+            }
+        }
+        return Tensor(shape: [1, Int64(height), Int64(width), 3], data: data)
+    }
+
     /// Builds an image from a planar CHW RGB tensor scaled to 0...255.
     public static func fromBlob(_ tensor: Tensor, width: Int, height: Int, scale: Float) -> ImageBuffer {
         var output = ImageBuffer(width: width, height: height)

@@ -59,6 +59,14 @@ final class SwapEngine: ObservableObject {
     @Published var holdOnLostFace = true
     /// Stops swapping a face turned too far or partly covered, rather than
     /// producing a twisted result. Pairs with holdOnLostFace.
+    /// Keeps whatever is in front of the face in front of it, instead of
+    /// painting the swap over a raised hand. Costs about 34ms.
+    @Published var occlusionMask = false {
+        didSet {
+            let enabled = occlusionMask
+            work.async { [state] in state.pipeline?.occlusionMaskEnabled = enabled }
+        }
+    }
     @Published var skipPoorFaces = true {
         didSet {
             let enabled = skipPoorFaces

@@ -39,6 +39,18 @@ public final class FaceSwapPipeline {
     public var enhancerBlend: Float = 0.8
     private let tracker = FaceTracker()
     private var qualityGate = QualityGate()
+    public private(set) var occluder: FaceOccluder?
+
+    /// Excludes whatever is in front of the face from the paste, so a raised
+    /// hand stays in front instead of being painted over. Costs about 34ms.
+    public var occlusionMaskEnabled = false {
+        didSet {
+            guard occlusionMaskEnabled, occluder == nil else { return }
+            occluder = try? FaceOccluder(
+                modelPath: modelsDirectory.appendingPathComponent("xseg_1_b1.onnx").path)
+            if occluder == nil { occlusionMaskEnabled = false }
+        }
+    }
 
     /// Skips the swap when the face is turned too far or partly covered, so the
     /// caller can hold a good frame instead of showing a twisted one.
@@ -80,8 +92,10 @@ public final class FaceSwapPipeline {
         public var facesSwapped: Int = 0
         /// Smoothed quality of the chosen face, 1 good and 0 unusable.
         public var faceQuality: Float = 1
+        public var occlusionMilliseconds: Double = 0
         public var totalMilliseconds: Double {
-            detectMilliseconds + swapMilliseconds + compositeMilliseconds + enhanceMilliseconds
+            detectMilliseconds + swapMilliseconds + compositeMilliseconds
+                + enhanceMilliseconds + occlusionMilliseconds
         }
     }
 
@@ -183,9 +197,21 @@ public final class FaceSwapPipeline {
             }
             timings.swapMilliseconds += Date().timeIntervalSince(clock) * 1000
 
+            var occlusionMask: [Float]?
+            if occlusionMaskEnabled, let occluder {
+                clock = Date()
+                // Measured on the original frame: the swapped one has the face
+                // already painted over whatever was in front of it.
+                occlusionMask = try? occluder.mask(for: untouched, transform: transform,
+                                                  cropSize: swapper.cropSize)
+                timings.occlusionMilliseconds += Date().timeIntervalSince(clock) * 1000
+            }
+
             clock = Date()
             compositor.paste(patch: patch, transform: transform, into: &output,
-                             blend: max(min(opacity, 1), 0))
+                             blend: max(min(opacity, 1), 0),
+                             occlusion: occlusionMask,
+                             occlusionSize: occlusionMask == nil ? 0 : FaceOccluder.size)
 
             if mouthMaskEnabled, let landmarkDetector {
                 // Landmarks come from the original frame: the swapped face has

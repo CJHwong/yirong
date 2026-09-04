@@ -204,7 +204,11 @@ public struct Compositor {
     /// `blend` scales the whole effect: 1 pastes the patch fully, lower values
     /// mix it with what was already there. GFPGAN is usually blended rather than
     /// applied outright, since full strength can look plastic.
-    public func paste(patch: ImageBuffer, transform: Affine, into frame: inout ImageBuffer, blend: Float = 1) {
+    /// `occlusion` is an optional square mask over the same crop, 1 where the
+    /// face is visible and 0 where something covers it. Multiplying it into the
+    /// alpha leaves the covering object untouched instead of painting over it.
+    public func paste(patch: ImageBuffer, transform: Affine, into frame: inout ImageBuffer,
+                      blend: Float = 1, occlusion: [Float]? = nil, occlusionSize: Int = 0) {
         let inverse = transform.inverted()
         let corners = [
             SIMD2<Float>(0, 0),
@@ -240,7 +244,16 @@ public struct Compositor {
                     for x in left..<right {
                         defer { sampleX += transform.m.0; sampleY += transform.m.3 }
 
-                        let alpha = featherAt(x: sampleX, y: sampleY) * blend
+                        var alpha = featherAt(x: sampleX, y: sampleY) * blend
+                        if let occlusion, occlusionSize > 1 {
+                            // The mask spans the same crop, so patch coordinates
+                            // rescale straight onto it.
+                            let scale = Float(occlusionSize) / Float(patchWidth)
+                            let ox = Int(sampleX * scale), oy = Int(sampleY * scale)
+                            if ox >= 0, oy >= 0, ox < occlusionSize, oy < occlusionSize {
+                                alpha *= occlusion[oy * occlusionSize + ox]
+                            }
+                        }
                         guard alpha > 0.002 else { continue }
 
                         let px = Int(sampleX), py = Int(sampleY)

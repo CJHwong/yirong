@@ -36,6 +36,7 @@ do {
     if let index = arguments.firstIndex(of: "--opacity"), index + 1 < arguments.count {
         pipeline.opacity = Float(arguments[index + 1]) ?? 1
     }
+    if arguments.contains("--occlusion") { pipeline.occlusionMaskEnabled = true }
     if arguments.contains("--mouth-mask") {
         pipeline.mouthMaskEnabled = true
         if let index = arguments.firstIndex(of: "--mouth-size"), index + 1 < arguments.count {

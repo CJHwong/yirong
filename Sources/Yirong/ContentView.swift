@@ -145,6 +145,8 @@ struct ContentView: View {
 
             Section("Face") {
                 Toggle("Swap every face", isOn: $engine.allFaces)
+                Toggle("Respect occlusion", isOn: $engine.occlusionMask)
+                    .help("Keeps a hand or object in front of the face rather than swapping over it. Costs about 34 ms a frame.")
                 Toggle("Skip poor angles", isOn: $engine.skipPoorFaces)
                     .help("Stops swapping when the face is turned too far or partly covered, instead of producing a twisted result.")
                 Toggle("Hold frame when face is lost", isOn: $engine.holdOnLostFace)
@@ -174,6 +176,7 @@ struct ContentView: View {
                 LabeledContent("Detect", value: milliseconds(engine.lastTimings.detectMilliseconds))
                 LabeledContent("Swap", value: milliseconds(engine.lastTimings.swapMilliseconds))
                 LabeledContent("Blend", value: milliseconds(engine.lastTimings.compositeMilliseconds))
+                LabeledContent("Occlusion", value: milliseconds(engine.lastTimings.occlusionMilliseconds))
                 LabeledContent("Face quality") {
                     Text("\(engine.lastTimings.faceQuality, format: .number.precision(.fractionLength(2)))")
                         .font(.system(.body, design: .monospaced))
