@@ -89,12 +89,20 @@ public final class OnnxModel {
     private let inputNameBuffers: [UnsafeMutablePointer<CChar>]
     private let outputNameBuffers: [UnsafeMutablePointer<CChar>]
 
-    public init(path: String, computeUnits: ComputeUnits = .cpuAndGPU) throws {
+    public init(path rawPath: String, computeUnits: ComputeUnits = .cpuAndGPU) throws {
         let api = runtime.api
+        var cacheDirectory: String?
 
-        guard FileManager.default.fileExists(atPath: path) else {
-            throw OnnxError.runtime("model not found at \(path)")
+        guard FileManager.default.fileExists(atPath: rawPath) else {
+            throw OnnxError.runtime("model not found at \(rawPath)")
         }
+
+        // onnxruntime keys its CoreML cache on a hash of the path string it was
+        // given, so the same file reached by a relative path, an absolute one,
+        // or through a symlink caches separately. Each copy is twice the size
+        // of the model. Canonicalising first means one entry per model.
+        let path = URL(fileURLWithPath: rawPath)
+            .resolvingSymlinksInPath().standardized.path
 
         var options: OpaquePointer?
         try runtime.check(api.pointee.CreateSessionOptions(&options), "CreateSessionOptions")
@@ -107,9 +115,10 @@ public final class OnnxModel {
             // keep the result it recompiles on every launch. xseg costs about
             // seven seconds of that, since it splits into several partitions
             // and each is compiled separately.
-            if let cache = Self.cacheDirectory(for: path) {
+            cacheDirectory = Self.cacheDirectory(for: path)
+            if let cacheDirectory {
                 keys.append("ModelCacheDirectory")
-                values.append(cache)
+                values.append(cacheDirectory)
             }
             let keyBuffers = keys.map { strdup($0)! }
             let valueBuffers = values.map { strdup($0)! }
@@ -128,6 +137,8 @@ public final class OnnxModel {
         var session: OpaquePointer?
         try runtime.check(api.pointee.CreateSession(runtime.env, path, options, &session), "CreateSession(\(path))")
         self.session = session!
+
+        if let cache = cacheDirectory { Self.discardUncompiledCopies(in: cache) }
 
         var allocator: UnsafeMutablePointer<OrtAllocator>?
         try runtime.check(api.pointee.GetAllocatorWithDefaultOptions(&allocator), "GetAllocator")
@@ -213,6 +224,25 @@ public final class OnnxModel {
         }
         pruneStaleEntries(in: root, keeping: key, forModelNamed: name)
         return directory.path
+    }
+
+    /// Drops the uncompiled MLProgram that CoreML leaves beside the compiled
+    /// one. Each holds a full copy of the weights, so keeping both doubles the
+    /// cache, and reloading needs only the compiled form: warm load is 0.18s
+    /// either way for inswapper.
+    private static func discardUncompiledCopies(in cacheDirectory: String) {
+        let root = URL(fileURLWithPath: cacheDirectory)
+        guard let keys = try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: nil) else { return }
+        for key in keys {
+            let model = key.appendingPathComponent("0_dynamic_mlprogram/model")
+            let compiled = model.appendingPathComponent("compiled_model.mlmodelc")
+            let uncompiled = model.appendingPathComponent("Data")
+            // Only once the compiled form is definitely there.
+            guard FileManager.default.fileExists(atPath: compiled.path),
+                  FileManager.default.fileExists(atPath: uncompiled.path) else { continue }
+            try? FileManager.default.removeItem(at: uncompiled)
+        }
     }
 
     /// Removes cached compilations of earlier versions of the same model.
