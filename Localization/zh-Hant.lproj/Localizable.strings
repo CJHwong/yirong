@@ -10,16 +10,10 @@
 "Choose Source Face…" = "選擇來源臉孔…";
 
 /* Preview */
-"Waiting for Camera" = "等待相機";
-"Camera Unavailable" = "無法使用相機";
-"The preview will appear once the camera starts." = "相機啟動後就會顯示預覽。";
 
 /* Inspector sections */
-"Camera" = "相機";
-"Device" = "裝置";
+"Video" = "影像";
 "Source" = "來源";
-"Face" = "臉孔";
-"Model" = "模型";
 "Performance" = "效能";
 
 /* Inspector controls */
@@ -27,27 +21,14 @@
 "None" = "無";
 "Swapper" = "換臉模型";
 "Loading occluder…" = "正在載入遮擋模型…";
-"Swap every face" = "換掉畫面中每張臉";
-"Respect occlusion" = "保留遮擋物";
-"Skip unstable frames" = "跳過不穩定的畫格";
-"Hold frame when face is lost" = "找不到臉孔時凍結畫面";
-"Keep original mouth" = "保留原本的嘴形";
-"Mouth size" = "嘴部範圍";
-"Opacity" = "不透明度";
 "Sharpen" = "銳利化";
 "Frame rate" = "影格率";
-"Detect every 3rd frame" = "每三格偵測一次";
-"Detect" = "偵測";
 "Swap" = "換臉";
 "Blend" = "混合";
 "Occlusion" = "遮擋";
 "Face quality" = "臉孔品質";
 
 /* Help */
-"Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame." = "讓手或物體留在臉的前面，不會被換臉蓋掉。每格約多花 28 毫秒。";
-"Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face." = "臉轉得太側，或形狀突然改變到換臉會跑掉時，凍結畫面，避免露出真實的臉。";
-"Preserves the real mouth so speech looks right. Costs about 7 ms a frame." = "保留真實的嘴部，說話時看起來才自然。每格約多花 7 毫秒。";
-"Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement." = "每格約省 15 毫秒，快約兩成。對齊會用到最多兩格前的特徵點，動作快時換臉會跟不上。";
 
 /* Status */
 "status.loading" = "正在載入模型…";
@@ -70,7 +51,6 @@
 /* Source */
 "source.default" = "預設臉孔";
 
-"Faces" = "臉孔";
 "Add Face…" = "加入臉孔…";
 "Remove" = "移除";
 "panel.addFace" = "選擇一張或多張照片加入";
@@ -78,11 +58,8 @@
 "gallery.notAnImage" = "無法將 %@ 讀成圖片。";
 "gallery.noFace" = "%@ 裡找不到臉孔，未加入。";
 "Mirror preview" = "鏡像預覽";
-"Shows the preview the way a mirror would. Exports keep the camera's own orientation." = "像照鏡子一樣顯示預覽。匯出時維持相機原本的方向。";
 "Getting the models" = "正在取得模型";
 "models.note" = "模型直接向發布者下載，適用他們的授權條款。本程式不轉散布這些模型。";
-"Colour match" = "膚色比對";
-"Shifts the swapped face towards the lighting of the face it replaces. Usually subtle: the swapper already sees the target." = "把換上的臉往被換掉那張臉的光線調整。效果通常不明顯，因為換臉模型本來就看得到目標。";
 "Take Photo" = "拍照";
 "Add the current camera frame to the gallery (⌘⇧P)" = "把目前的相機畫面加入臉孔庫（⌘⇧P）";
 "gallery.cannotSavePhoto" = "無法儲存照片。";
@@ -102,9 +79,51 @@
 "export.noSourceFace" = "選取的臉孔圖片裡找不到臉。";
 "export.remainingSeconds" = "大約還要 %d 秒";
 "export.remainingMinutes" = "大約還要 %d 分 %d 秒";
-"Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is." = "只要臉孔還找不到，就一直顯示前一格換好的畫面，不會露出真實的臉。關掉可看到相機原始畫面。";
 "Record" = "錄影";
 "Stop Recording" = "停止錄影";
-"Record the preview to Movies/Yirong (⌘R)" = "把預覽錄到「影片/Yirong」（⌘R）";
-"Stop recording and save to Movies/Yirong (⌘R)" = "停止並儲存到「影片/Yirong」（⌘R）";
 "record.cannotStart" = "無法開始錄影。";
+
+/* Inspector */
+"Swap" = "換臉";
+"Realism" = "真實感";
+"Stability" = "穩定度";
+"Swap every face in view" = "換掉畫面中每一張臉";
+"Strength" = "強度";
+"Keep the real mouth" = "保留原本的嘴";
+"Mouth area" = "嘴部範圍";
+"Keep hands and objects in front" = "保留擋在臉前的東西";
+"Match lighting" = "對齊光線";
+"Pause when the swap slips" = "換臉跑掉時先暫停";
+"Hold the last frame when the face is lost" = "找不到臉時停在上一格";
+"Fast face tracking" = "快速追蹤臉部";
+"Find the face" = "找臉";
+
+/* Inspector help */
+"Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation." = "預覽像照鏡子一樣左右相反。錄影和匯出維持相機原本的方向。";
+"The face that gets put on. Click one to use it. Add your own with Add Face or Take Photo." = "要換上去的那張臉。點一下就會使用。用「加入臉孔」或「拍照」加入自己的。";
+"The model that does the swap. They differ in likeness, in how they handle a turned head, and in speed." = "負責換臉的模型。各家在像不像、側臉處理和速度上都不一樣。";
+"Swaps everyone in the frame instead of the largest face alone. Each extra face costs another full swap." = "換掉畫面中每個人，而不只是最大的那張臉。每多一張臉就多一次完整運算。";
+"How far to go towards the new face. Below full strength the real face shows through." = "往新的臉靠多少。沒有拉到滿時，原本的臉會透出來。";
+"Leaves your own mouth in place so speech matches the sound. Costs about 7 ms a frame." = "保留你自己的嘴，講話時嘴型才對得上聲音。每格約多 7 毫秒。";
+"How much around the mouth to keep. Raise it if the chin or the teeth look wrong." = "嘴巴周圍要保留多大範圍。下巴或牙齒看起來怪怪的就調大。";
+"Detects what is in front of the face, such as a hand, and leaves it on top instead of swapping over it. Costs about 28 ms a frame." = "偵測擋在臉前面的東西，例如手，讓它留在上層而不是被蓋掉。每格約多 28 毫秒。";
+"Shifts the new face towards the lighting of the one it replaces. Usually subtle: the swapper already sees the target." = "把新的臉往被換掉那張臉的光線調整。效果通常不明顯，因為換臉模型本來就看得到目標。";
+"The swap comes out of a small square and is enlarged, which softens it. This puts the detail back." = "換出來的臉是一小塊放大來的，會變糊。這個把細節補回來。";
+"Holds the picture when the face turns too far, or changes shape abruptly enough that the swap would slide off and show the real face." = "臉轉太側，或形狀變化太突然、換上去會滑掉而露出真臉時，先停住畫面。";
+"Keeps showing the last good swap for as long as no face is found, rather than revealing the real one. Turn it off to see the video as it is." = "找不到臉的期間，繼續顯示上一格換好的畫面，而不是露出真的臉。關掉就會看到原始畫面。";
+"Finished frames a second, measured over the last few seconds." = "每秒完成幾格，取最近幾秒的平均。";
+"Finds the face every third frame and reuses its position in between. Saves about 15 ms a frame, and the swap trails quick movement a little." = "每三格才找一次臉，中間沿用上次的位置。每格省下約 15 毫秒，快速移動時會稍微跟不上。";
+"Time spent locating the face and its landmarks." = "找臉和特徵點花的時間。";
+"Time spent in the swapper itself. The largest cost, and the one the model choice changes." = "換臉模型本身花的時間。最大的一塊，也是換模型會改變的那塊。";
+"Time spent putting the new face back into the frame and softening its edge." = "把新的臉貼回畫面、把邊緣柔化花的時間。";
+"Time spent working out what is in front of the face. Zero when that is off." = "判斷臉前面有什麼花的時間。關掉時為 0。";
+"How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip." = "臉有多正對鏡頭，0 到 1。低於 0.30 會變橘色，換臉從這裡開始容易跑掉。";
+
+/* Camera */
+"Waiting for Camera" = "等待相機";
+"Camera Unavailable" = "無法使用相機";
+"The preview will appear once the camera starts." = "相機啟動後就會顯示預覽。";
+"Camera" = "相機";
+"Device" = "裝置";
+"Record the preview to Movies/Yirong (⌘R)" = "把預覽錄到 Movies/Yirong（⌘R）";
+"Stop recording and save to Movies/Yirong (⌘R)" = "停止錄影並存到 Movies/Yirong（⌘R）";

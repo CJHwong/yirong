@@ -217,26 +217,33 @@ struct ContentView: View {
 
     // MARK: Inspector
 
+    /// The inspector.
+    ///
+    /// Ordered the way the work goes: where the video comes from, whose face
+    /// goes on, which swapper does it, then how it should look, then what to do
+    /// when it goes wrong, then what it costs. Every row carries a tooltip,
+    /// because none of these names explains itself on sight.
     private var settings: some View {
         Form {
-            Section("Camera") {
-                Toggle("Mirror preview", isOn: $engine.mirrorPreview)
-                    .help("Shows the preview the way a mirror would. Exports keep the camera's own orientation.")
+            Section("Video") {
                 Picker("Device", selection: $selectedDeviceID) {
                     ForEach(devices, id: \.uniqueID) { device in
                         Text(device.localizedName).tag(device.uniqueID)
                     }
                 }
                 .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
+                Toggle("Mirror preview", isOn: $engine.mirrorPreview)
+                    .help("Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation.")
             }
 
-            Section("Faces") {
+            Section("Source Face") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 8)], spacing: 8) {
                     ForEach(gallery.faces) { face in
                         faceTile(face)
                     }
                 }
                 .padding(.vertical, 2)
+                .help("The face that gets put on. Click one to use it. Add your own with Add Face or Take Photo.")
                 if let problem = gallery.lastError {
                     Text(problem)
                         .font(.caption)
@@ -245,7 +252,7 @@ struct ContentView: View {
                 }
             }
 
-            Section("Model") {
+            Section("Swap") {
                 Picker("Swapper", selection: $engine.modelID) {
                     ForEach(SwapModelSpec.all) { spec in
                         Text(spec.isInstalled(in: ModelLocator.directory)
@@ -254,43 +261,51 @@ struct ContentView: View {
                             .tag(spec.id)
                     }
                 }
+                .help("The model that does the swap. They differ in likeness, in how they handle a turned head, and in speed.")
                 if let note = SwapModelSpec.all.first(where: { $0.id == engine.modelID })?.licenceNote {
                     Text(note)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Toggle("Swap every face in view", isOn: $engine.allFaces)
+                    .help("Swaps everyone in the frame instead of the largest face alone. Each extra face costs another full swap.")
+                LabeledContent("Strength") {
+                    Slider(value: $engine.opacity, in: 0...1)
+                }
+                .help("How far to go towards the new face. Below full strength the real face shows through.")
             }
 
-            Section("Face") {
-                Toggle("Swap every face", isOn: $engine.allFaces)
-                Toggle("Respect occlusion", isOn: $engine.occlusionMask)
-                    .help("Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame.")
+            Section("Realism") {
+                Toggle("Keep the real mouth", isOn: $engine.mouthMask)
+                    .help("Leaves your own mouth in place so speech matches the sound. Costs about 7 ms a frame.")
+                if engine.mouthMask {
+                    LabeledContent("Mouth area") {
+                        Slider(value: $engine.mouthMaskSize, in: 0.2...2)
+                    }
+                    .help("How much around the mouth to keep. Raise it if the chin or the teeth look wrong.")
+                }
+                Toggle("Keep hands and objects in front", isOn: $engine.occlusionMask)
+                    .help("Detects what is in front of the face, such as a hand, and leaves it on top instead of swapping over it. Costs about 28 ms a frame.")
                 if engine.occlusionMask && !engine.occluderReady {
                     Text("Loading occluder\u{2026}")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Toggle("Skip unstable frames", isOn: $engine.skipPoorFaces)
-                    .help("Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face.")
-                Toggle("Hold frame when face is lost", isOn: $engine.holdOnLostFace)
-                    .help("Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is.")
-                Toggle("Keep original mouth", isOn: $engine.mouthMask)
-                    .help("Preserves the real mouth so speech looks right. Costs about 7 ms a frame.")
-                if engine.mouthMask {
-                    LabeledContent("Mouth size") {
-                        Slider(value: $engine.mouthMaskSize, in: 0.2...2)
-                    }
+                LabeledContent("Match lighting") {
+                    Slider(value: $engine.colourMatch, in: 0...1)
                 }
-                LabeledContent("Opacity") {
-                    Slider(value: $engine.opacity, in: 0...1)
-                }
+                .help("Shifts the new face towards the lighting of the one it replaces. Usually subtle: the swapper already sees the target.")
                 LabeledContent("Sharpen") {
                     Slider(value: $engine.sharpness, in: 0...1.5)
                 }
-                LabeledContent("Colour match") {
-                    Slider(value: $engine.colourMatch, in: 0...1)
-                }
-                .help("Shifts the swapped face towards the lighting of the face it replaces. Usually subtle: the swapper already sees the target.")
+                .help("The swap comes out of a small square and is enlarged, which softens it. This puts the detail back.")
+            }
+
+            Section("Stability") {
+                Toggle("Pause when the swap slips", isOn: $engine.skipPoorFaces)
+                    .help("Holds the picture when the face turns too far, or changes shape abruptly enough that the swap would slide off and show the real face.")
+                Toggle("Hold the last frame when the face is lost", isOn: $engine.holdOnLostFace)
+                    .help("Keeps showing the last good swap for as long as no face is found, rather than revealing the real one. Turn it off to see the video as it is.")
             }
 
             Section("Performance") {
@@ -298,17 +313,23 @@ struct ContentView: View {
                     Text("\(engine.framesPerSecond, format: .number.precision(.fractionLength(1))) fps")
                         .font(.system(.body, design: .monospaced))
                 }
-                Toggle("Detect every 3rd frame", isOn: $engine.fastDetect)
-                    .help("Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement.")
-                LabeledContent("Detect", value: milliseconds(engine.lastTimings.detectMilliseconds))
+                .help("Finished frames a second, measured over the last few seconds.")
+                Toggle("Fast face tracking", isOn: $engine.fastDetect)
+                    .help("Finds the face every third frame and reuses its position in between. Saves about 15 ms a frame, and the swap trails quick movement a little.")
+                LabeledContent("Find the face", value: milliseconds(engine.lastTimings.detectMilliseconds))
+                    .help("Time spent locating the face and its landmarks.")
                 LabeledContent("Swap", value: milliseconds(engine.lastTimings.swapMilliseconds))
+                    .help("Time spent in the swapper itself. The largest cost, and the one the model choice changes.")
                 LabeledContent("Blend", value: milliseconds(engine.lastTimings.compositeMilliseconds))
+                    .help("Time spent putting the new face back into the frame and softening its edge.")
                 LabeledContent("Occlusion", value: milliseconds(engine.lastTimings.occlusionMilliseconds))
+                    .help("Time spent working out what is in front of the face. Zero when that is off.")
                 LabeledContent("Face quality") {
                     Text("\(engine.lastTimings.faceQuality, format: .number.precision(.fractionLength(2)))")
                         .font(.system(.body, design: .monospaced))
                         .foregroundStyle(engine.lastTimings.faceQuality < 0.3 ? Color.orange : Color.secondary)
                 }
+                .help("How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip.")
             }
         }
         .formStyle(.grouped)

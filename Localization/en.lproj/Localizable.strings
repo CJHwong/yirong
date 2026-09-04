@@ -10,16 +10,10 @@
 "Choose Source Face…" = "Choose Source Face…";
 
 /* Preview */
-"Waiting for Camera" = "Waiting for Camera";
-"Camera Unavailable" = "Camera Unavailable";
-"The preview will appear once the camera starts." = "The preview will appear once the camera starts.";
 
 /* Inspector sections */
-"Camera" = "Camera";
-"Device" = "Device";
+"Video" = "Video";
 "Source" = "Source";
-"Face" = "Face";
-"Model" = "Model";
 "Performance" = "Performance";
 
 /* Inspector controls */
@@ -27,27 +21,14 @@
 "None" = "None";
 "Swapper" = "Swapper";
 "Loading occluder…" = "Loading occluder…";
-"Swap every face" = "Swap every face";
-"Respect occlusion" = "Respect occlusion";
-"Skip unstable frames" = "Skip unstable frames";
-"Hold frame when face is lost" = "Hold frame when face is lost";
-"Keep original mouth" = "Keep original mouth";
-"Mouth size" = "Mouth size";
-"Opacity" = "Opacity";
 "Sharpen" = "Sharpen";
 "Frame rate" = "Frame rate";
-"Detect every 3rd frame" = "Detect every 3rd frame";
-"Detect" = "Detect";
 "Swap" = "Swap";
 "Blend" = "Blend";
 "Occlusion" = "Occlusion";
 "Face quality" = "Face quality";
 
 /* Help */
-"Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame." = "Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame.";
-"Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face." = "Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face.";
-"Preserves the real mouth so speech looks right. Costs about 7 ms a frame." = "Preserves the real mouth so speech looks right. Costs about 7 ms a frame.";
-"Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement." = "Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement.";
 
 /* Status */
 "status.loading" = "Loading models…";
@@ -70,7 +51,6 @@
 /* Source */
 "source.default" = "Default face";
 
-"Faces" = "Faces";
 "Add Face…" = "Add Face…";
 "Remove" = "Remove";
 "panel.addFace" = "Choose one or more photos to add";
@@ -78,11 +58,8 @@
 "gallery.notAnImage" = "Could not read %@ as an image.";
 "gallery.noFace" = "No face found in %@, so it was not added.";
 "Mirror preview" = "Mirror preview";
-"Shows the preview the way a mirror would. Exports keep the camera's own orientation." = "Shows the preview the way a mirror would. Exports keep the camera's own orientation.";
 "Getting the models" = "Getting the models";
 "models.note" = "The models are downloaded from the people who published them, so their terms apply. They are not redistributed with this app.";
-"Colour match" = "Colour match";
-"Shifts the swapped face towards the lighting of the face it replaces. Usually subtle: the swapper already sees the target." = "把換上的臉往被換掉那張臉的光線調整。效果通常不明顯，因為換臉模型本來就看得到目標。";
 "Take Photo" = "Take Photo";
 "Add the current camera frame to the gallery (⌘⇧P)" = "Add the current camera frame to the gallery (⌘⇧P)";
 "gallery.cannotSavePhoto" = "Could not save the photo.";
@@ -102,9 +79,51 @@
 "export.noSourceFace" = "No face found in the selected gallery image.";
 "export.remainingSeconds" = "about %d seconds left";
 "export.remainingMinutes" = "about %d min %d s left";
-"Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is." = "Keeps showing the last swapped frame for as long as the face is missing, rather than revealing the real one. Turn off to see the camera as it is.";
 "Record" = "Record";
 "Stop Recording" = "Stop Recording";
+"record.cannotStart" = "Could not start recording.";
+
+/* Inspector */
+"Swap" = "Swap";
+"Realism" = "Realism";
+"Stability" = "Stability";
+"Swap every face in view" = "Swap every face in view";
+"Strength" = "Strength";
+"Keep the real mouth" = "Keep the real mouth";
+"Mouth area" = "Mouth area";
+"Keep hands and objects in front" = "Keep hands and objects in front";
+"Match lighting" = "Match lighting";
+"Pause when the swap slips" = "Pause when the swap slips";
+"Hold the last frame when the face is lost" = "Hold the last frame when the face is lost";
+"Fast face tracking" = "Fast face tracking";
+"Find the face" = "Find the face";
+
+/* Inspector help */
+"Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation." = "Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation.";
+"The face that gets put on. Click one to use it. Add your own with Add Face or Take Photo." = "The face that gets put on. Click one to use it. Add your own with Add Face or Take Photo.";
+"The model that does the swap. They differ in likeness, in how they handle a turned head, and in speed." = "The model that does the swap. They differ in likeness, in how they handle a turned head, and in speed.";
+"Swaps everyone in the frame instead of the largest face alone. Each extra face costs another full swap." = "Swaps everyone in the frame instead of the largest face alone. Each extra face costs another full swap.";
+"How far to go towards the new face. Below full strength the real face shows through." = "How far to go towards the new face. Below full strength the real face shows through.";
+"Leaves your own mouth in place so speech matches the sound. Costs about 7 ms a frame." = "Leaves your own mouth in place so speech matches the sound. Costs about 7 ms a frame.";
+"How much around the mouth to keep. Raise it if the chin or the teeth look wrong." = "How much around the mouth to keep. Raise it if the chin or the teeth look wrong.";
+"Detects what is in front of the face, such as a hand, and leaves it on top instead of swapping over it. Costs about 28 ms a frame." = "Detects what is in front of the face, such as a hand, and leaves it on top instead of swapping over it. Costs about 28 ms a frame.";
+"Shifts the new face towards the lighting of the one it replaces. Usually subtle: the swapper already sees the target." = "Shifts the new face towards the lighting of the one it replaces. Usually subtle: the swapper already sees the target.";
+"The swap comes out of a small square and is enlarged, which softens it. This puts the detail back." = "The swap comes out of a small square and is enlarged, which softens it. This puts the detail back.";
+"Holds the picture when the face turns too far, or changes shape abruptly enough that the swap would slide off and show the real face." = "Holds the picture when the face turns too far, or changes shape abruptly enough that the swap would slide off and show the real face.";
+"Keeps showing the last good swap for as long as no face is found, rather than revealing the real one. Turn it off to see the video as it is." = "Keeps showing the last good swap for as long as no face is found, rather than revealing the real one. Turn it off to see the video as it is.";
+"Finished frames a second, measured over the last few seconds." = "Finished frames a second, measured over the last few seconds.";
+"Finds the face every third frame and reuses its position in between. Saves about 15 ms a frame, and the swap trails quick movement a little." = "Finds the face every third frame and reuses its position in between. Saves about 15 ms a frame, and the swap trails quick movement a little.";
+"Time spent locating the face and its landmarks." = "Time spent locating the face and its landmarks.";
+"Time spent in the swapper itself. The largest cost, and the one the model choice changes." = "Time spent in the swapper itself. The largest cost, and the one the model choice changes.";
+"Time spent putting the new face back into the frame and softening its edge." = "Time spent putting the new face back into the frame and softening its edge.";
+"Time spent working out what is in front of the face. Zero when that is off." = "Time spent working out what is in front of the face. Zero when that is off.";
+"How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip." = "How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip.";
+
+/* Camera */
+"Waiting for Camera" = "Waiting for Camera";
+"Camera Unavailable" = "Camera Unavailable";
+"The preview will appear once the camera starts." = "The preview will appear once the camera starts.";
+"Camera" = "Camera";
+"Device" = "Device";
 "Record the preview to Movies/Yirong (⌘R)" = "Record the preview to Movies/Yirong (⌘R)";
 "Stop recording and save to Movies/Yirong (⌘R)" = "Stop recording and save to Movies/Yirong (⌘R)";
-"record.cannotStart" = "Could not start recording.";
