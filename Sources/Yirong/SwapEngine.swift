@@ -52,6 +52,8 @@ final class SwapEngine: ObservableObject {
     @Published var lastTimings = FaceSwapPipeline.Timings()
     /// True while the preview is showing a held frame rather than a live one.
     @Published var holdingFrame = false
+    /// The occluder finishes loading after the preview has started.
+    @Published var occluderReady = false
 
     /// Why the frame is held, for the badge.
     var holdReason: String {
@@ -142,6 +144,9 @@ final class SwapEngine: ObservableObject {
     private nonisolated static let tracing = ProcessInfo.processInfo.environment["YR_TRACE"] == "1"
     private nonisolated let state = EngineState()
     private nonisolated let work = DispatchQueue(label: "swap.pipeline", qos: .userInitiated)
+    /// Separate from `work` so compiling the optional models does not sit in
+    /// front of a frame waiting to be processed.
+    private nonisolated let deferredLoading = DispatchQueue(label: "swap.deferred", qos: .utility)
     private var recentFrameTimes: [Double] = []
 
     private func selectModel(_ id: String) {
@@ -164,6 +169,7 @@ final class SwapEngine: ObservableObject {
     }
 
     func loadModels(from directory: URL) {
+        let began = Date()
         let settings = (occlusion: occlusionMask, skipPoor: skipPoorFaces,
                         mouth: mouthMask, mouthSize: Float(mouthMaskSize),
                         opacity: Float(opacity), sharpness: Float(sharpness),
@@ -179,7 +185,13 @@ final class SwapEngine: ObservableObject {
                 pipeline.sharpness = settings.sharpness
                 pipeline.detectionInterval = settings.interval
                 state.pipeline = pipeline
+                if Self.tracing {
+                    FileHandle.standardError.write(String(
+                        format: "trace-core models ready in %.2fs\n",
+                        Date().timeIntervalSince(began)).data(using: .utf8)!)
+                }
                 Task { @MainActor in self.status = "Models ready. Choose a source face." }
+                self.loadDeferredModels(for: pipeline)
             } catch {
                 Task { @MainActor in self.status = "Model load failed: \(error)" }
             }
@@ -191,6 +203,33 @@ final class SwapEngine: ObservableObject {
         lastGoodImage = nil
         lastGoodAt = nil
         holdingFrame = false
+    }
+
+    /// Loads the models a first swap does not need, off the frame path.
+    ///
+    /// The occluder alone costs about 1.7 seconds to compile even from cache,
+    /// which is most of the wait before anything appears on screen. Building
+    /// them here and handing them to the pipeline afterwards means the preview
+    /// starts immediately and gains occlusion a moment later.
+    private nonisolated func loadDeferredModels(for pipeline: FaceSwapPipeline) {
+        let paths = pipeline.deferredModelPaths()
+        deferredLoading.async { [state, work] in
+            if let landmarks = try? LandmarkDetector(modelPath: paths.landmarks) {
+                work.async { state.pipeline?.attach(landmarkDetector: landmarks) }
+            }
+            let occluderStart = Date()
+            if let occluder = try? FaceOccluder(modelPath: paths.occluder) {
+                if Self.tracing {
+                    FileHandle.standardError.write(String(
+                        format: "trace-occl occluder ready %.2fs after core\n",
+                        Date().timeIntervalSince(occluderStart)).data(using: .utf8)!)
+                }
+                work.async {
+                    state.pipeline?.attach(occluder: occluder)
+                    Task { @MainActor in self.occluderReady = true }
+                }
+            }
+        }
     }
 
     func setSource(url: URL) {

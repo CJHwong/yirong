@@ -144,6 +144,11 @@ struct ContentView: View {
                 Toggle("Swap every face", isOn: $engine.allFaces)
                 Toggle("Respect occlusion", isOn: $engine.occlusionMask)
                     .help("Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame.")
+                if engine.occlusionMask && !engine.occluderReady {
+                    Text("Loading occluder\u{2026}")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Toggle("Skip unstable frames", isOn: $engine.skipPoorFaces)
                     .help("Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face.")
                 Toggle("Hold frame when face is lost", isOn: $engine.holdOnLostFace)

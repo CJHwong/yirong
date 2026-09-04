@@ -42,14 +42,23 @@ public final class FaceSwapPipeline {
     public private(set) var occluder: FaceOccluder?
 
     /// Excludes whatever is in front of the face from the paste, so a raised
-    /// hand stays in front instead of being painted over. Costs about 34ms.
-    public var occlusionMaskEnabled = false {
-        didSet {
-            guard occlusionMaskEnabled, occluder == nil else { return }
-            occluder = try? FaceOccluder(
-                modelPath: modelsDirectory.appendingPathComponent("xseg_1_b1.onnx").path)
-            if occluder == nil { occlusionMaskEnabled = false }
-        }
+    /// hand stays in front instead of being painted over. Costs about 28ms.
+    ///
+    /// Setting this does not load anything. The occluder arrives through
+    /// `attach(occluder:)` and the flag takes effect once it has, so enabling
+    /// it never stalls a frame.
+    public var occlusionMaskEnabled = false
+
+    public var isOccluderReady: Bool { occluder != nil }
+    public var isLandmarkDetectorReady: Bool { landmarkDetector != nil }
+
+    public func attach(occluder: FaceOccluder) { self.occluder = occluder }
+    public func attach(landmarkDetector: LandmarkDetector) { self.landmarkDetector = landmarkDetector }
+
+    /// Paths for the models that are not needed to render the first swap.
+    public func deferredModelPaths() -> (occluder: String, landmarks: String) {
+        (modelsDirectory.appendingPathComponent("xseg_1_b1.onnx").path,
+         modelsDirectory.appendingPathComponent("2d106det_192.onnx").path)
     }
 
     /// Skips the swap when the face is turned too far, partly covered, or has
@@ -128,9 +137,9 @@ public final class FaceSwapPipeline {
         swapper = try FaceSwapper(spec: spec, modelsDirectory: modelsDirectory)
         compositor = Compositor(patchSize: spec.cropSize)
 
-        // Optional: the app still works without it, just without a mouth mask.
-        landmarkDetector = try? LandmarkDetector(
-            modelPath: modelsDirectory.appendingPathComponent("2d106det_192.onnx").path)
+        // Detection, recognition and the swapper are all a first swap needs.
+        // The landmark model and the occluder are attached later, so their
+        // compilation does not sit between launch and the first frame.
     }
 
     /// Loads the restoration model. Call once; it costs a couple of seconds.
@@ -152,9 +161,9 @@ public final class FaceSwapPipeline {
         swapper = try FaceSwapper(spec: spec, modelsDirectory: modelsDirectory)
         compositor = Compositor(patchSize: spec.cropSize)
 
-        // Optional: the app still works without it, just without a mouth mask.
-        landmarkDetector = try? LandmarkDetector(
-            modelPath: modelsDirectory.appendingPathComponent("2d106det_192.onnx").path)
+        // Detection, recognition and the swapper are all a first swap needs.
+        // The landmark model and the occluder are attached later, so their
+        // compilation does not sit between launch and the first frame.
     }
 
     public var hasSource: Bool { sourceEmbedding != nil }
