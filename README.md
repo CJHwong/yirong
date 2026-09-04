@@ -27,19 +27,38 @@ with `inswapper_128_fp16.onnx`:
 swift build -c release
 ```
 
-Models are not committed. Place them in `Models/`:
+```sh
+./Scripts/fetch-models.sh          # what the app loads
+./Scripts/fetch-models.sh --all    # plus everything modelbench compares
+```
 
-- `inswapper_128_fp16.onnx` - the face swapper
-- `w600k_r50.onnx` - ArcFace recognition, produces the source identity embedding
-- `det_10g.onnx` - SCRFD face detection (only if not using Vision)
+Models are not committed. `fetch-models.sh` downloads them, extracts inswapper's
+embedding map, and runs `the model preparation` to pin the shapes CoreML needs.
+Detection, recognition and landmarks come from insightface's buffalo_l, which it
+copies from `~/.insightface` if present.
 
 ## Status
 
 - [x] onnxruntime C API callable from Swift with the CoreML provider
-- [ ] AVFoundation capture and preview
-- [ ] Face detection and 5-point alignment
-- [ ] Swap and composite
-- [ ] SwiftUI controls
+- [x] AVFoundation capture and preview
+- [x] Face detection, 5-point alignment, swap and composite
+- [x] SwiftUI window with a toolbar and an inspector
+- [x] Mouth mask, opacity, sharpening, occlusion handling
+- [x] Video file export, optionally with GFPGAN restoration
+- [ ] Export from the UI rather than the `swapvideo` command
+- [ ] Face mapping, NSFW filter, localisation
+
+## Tools
+
+| | |
+|---|---|
+| `swapimage` | swap a still image |
+| `swapvideo` | swap a video file, with `--enhance` for restoration |
+| `modelbench` | compare swapper models on speed and identity |
+| `pipebench` | time each pipeline stage |
+| `ortprobe` | load and time any model |
+| `qualityprobe` | print the pose and confidence signals for a face |
+| `occlprobe` | write out the occlusion mask |
 
 ## Architecture notes
 
