@@ -92,6 +92,16 @@ public final class FaceSwapPipeline {
         didSet { frameIndex = 0 }
     }
 
+    /// How strongly the swapped face is matched to the lighting of the face it
+    /// replaces.
+    ///
+    /// Off by default, because it barely does anything. The swapper already
+    /// takes the target crop as input, so its output carries that lighting;
+    /// measured against a heavy warm cast, matching closed the gap to
+    /// neighbouring skin from 11.6 to 11.0. What mismatch remains is against
+    /// the skin outside the crop, which this cannot see.
+    public var colourMatch: Float = 0
+
     /// Unsharp strength applied to the swapped patch before it is pasted.
     /// 0 disables it. Around 0.6 counteracts the softening from magnifying a
     /// 256px patch onto a larger face without looking crunchy.
@@ -230,6 +240,13 @@ public final class FaceSwapPipeline {
             clock = Date()
             var (patch, transform) = try swapper.swap(
                 target: target, in: frame, sourceEmbedding: sourceEmbedding)
+            if colourMatch > 0 {
+                // Compared against the face being replaced, at the same crop,
+                // so the two are aligned pixel for pixel.
+                let original = frame.warped(by: transform,
+                                            width: patch.width, height: patch.height)
+                ColourMatch.apply(to: &patch, matching: original, strength: colourMatch)
+            }
             if sharpness > 0 {
                 patch = patch.sharpened(amount: sharpness)
             }
