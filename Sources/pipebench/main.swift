@@ -57,6 +57,9 @@ do {
         compositor.paste(patch: patch, transform: transform, into: &scratch)
     }
     let fullMs = try time(iterations) { _ = try pipeline.process(frame) }
+    pipeline.mouthMaskEnabled = true
+    let mouthMs = try time(iterations) { _ = try pipeline.process(frame) }
+    pipeline.mouthMaskEnabled = false
 
     print(String(format: "  resize   1280x720 -> 640x360   %7.2f ms", resizeMs))
     print(String(format: "  blob     640x360 -> CHW float  %7.2f ms", blobMs))
@@ -67,6 +70,8 @@ do {
     print(String(format: "  composite                      %7.2f ms", compositeMs))
     print(String(format: "  pipeline total                 %7.2f ms  -> %.1f fps", fullMs, 1000 / fullMs))
     print(String(format: "  + makeCGImage (app does this)  %7.2f ms  -> %.1f fps", fullMs + cgMs, 1000 / (fullMs + cgMs)))
+    print(String(format: "  with mouth mask                %7.2f ms  -> %.1f fps  (costs %.1f ms)",
+                 mouthMs, 1000 / mouthMs, mouthMs - fullMs))
 } catch {
     FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
     exit(1)

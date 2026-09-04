@@ -19,7 +19,7 @@ cp "$ROOT/Vendor/onnxruntime/lib/"libonnxruntime.*.dylib "$APP/Contents/Framewor
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 
 mkdir -p "$APP/Contents/Resources/Models"
-for model in emap.bin det_10g_640.onnx w600k_r50_112.onnx inswapper_128_fp16.onnx simswap_256.onnx crossface_simswap.onnx gfpgan_1.4.onnx; do
+for model in emap.bin det_10g_640.onnx w600k_r50_112.onnx inswapper_128_fp16.onnx simswap_256.onnx crossface_simswap.onnx gfpgan_1.4.onnx 2d106det_192.onnx; do
     if [ -f "$ROOT/Models/$model" ]; then
         cp "$ROOT/Models/$model" "$APP/Contents/Resources/Models/"
     else

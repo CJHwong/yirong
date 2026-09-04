@@ -33,7 +33,16 @@ do {
     if let index = arguments.firstIndex(of: "--sharpness"), index + 1 < arguments.count {
         pipeline.sharpness = Float(arguments[index + 1]) ?? 0.6
     }
-    print("sharpness: \(pipeline.sharpness)")
+    if let index = arguments.firstIndex(of: "--opacity"), index + 1 < arguments.count {
+        pipeline.opacity = Float(arguments[index + 1]) ?? 1
+    }
+    if arguments.contains("--mouth-mask") {
+        pipeline.mouthMaskEnabled = true
+        if let index = arguments.firstIndex(of: "--mouth-size"), index + 1 < arguments.count {
+            pipeline.mouthMaskSize = Float(arguments[index + 1]) ?? 1
+        }
+    }
+    print("sharpness \(pipeline.sharpness), opacity \(pipeline.opacity), mouth mask \(pipeline.mouthMaskEnabled)")
     if arguments.contains("--enhance") {
         try pipeline.enableEnhancer()
         if let index = arguments.firstIndex(of: "--enhance-blend"), index + 1 < arguments.count {

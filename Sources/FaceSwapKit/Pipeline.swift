@@ -13,6 +13,23 @@ public final class FaceSwapPipeline {
     private var enhancerCompositor: Compositor?
     private let modelsDirectory: URL
 
+    /// Optional 106-point landmarks, needed only by the mouth mask.
+    public private(set) var landmarkDetector: LandmarkDetector?
+    private var mouthMask = MouthMask()
+
+    /// Keeps the target's own mouth instead of the source's, so speech looks
+    /// right. Costs the landmark model plus the blend, about 3ms.
+    public var mouthMaskEnabled = false
+
+    /// How far the mouth region extends.
+    public var mouthMaskSize: Float {
+        get { mouthMask.size }
+        set { mouthMask.size = newValue }
+    }
+
+    /// How strongly the swapped face replaces the original. 1 is a full swap.
+    public var opacity: Float = 1.0
+
     /// Optional face restoration. Far too slow for live preview at about 623ms
     /// a frame; intended for stills and file export.
     public private(set) var enhancer: FaceEnhancer?
@@ -67,6 +84,10 @@ public final class FaceSwapPipeline {
             modelPath: modelsDirectory.appendingPathComponent("w600k_r50_112.onnx").path)
         swapper = try FaceSwapper(spec: spec, modelsDirectory: modelsDirectory)
         compositor = Compositor(patchSize: spec.cropSize)
+
+        // Optional: the app still works without it, just without a mouth mask.
+        landmarkDetector = try? LandmarkDetector(
+            modelPath: modelsDirectory.appendingPathComponent("2d106det_192.onnx").path)
     }
 
     /// Loads the restoration model. Call once; it costs a couple of seconds.
@@ -87,6 +108,10 @@ public final class FaceSwapPipeline {
         guard spec.id != swapper.spec.id else { return }
         swapper = try FaceSwapper(spec: spec, modelsDirectory: modelsDirectory)
         compositor = Compositor(patchSize: spec.cropSize)
+
+        // Optional: the app still works without it, just without a mouth mask.
+        landmarkDetector = try? LandmarkDetector(
+            modelPath: modelsDirectory.appendingPathComponent("2d106det_192.onnx").path)
     }
 
     public var hasSource: Bool { sourceEmbedding != nil }
@@ -125,6 +150,7 @@ public final class FaceSwapPipeline {
 
         let targets = allFaces ? faces : [faces.max(by: { $0.box.area < $1.box.area })!]
         var output = frame
+        let untouched = frame
         for target in targets {
             clock = Date()
             var (patch, transform) = try swapper.swap(
@@ -135,7 +161,16 @@ public final class FaceSwapPipeline {
             timings.swapMilliseconds += Date().timeIntervalSince(clock) * 1000
 
             clock = Date()
-            compositor.paste(patch: patch, transform: transform, into: &output)
+            compositor.paste(patch: patch, transform: transform, into: &output,
+                             blend: max(min(opacity, 1), 0))
+
+            if mouthMaskEnabled, let landmarkDetector {
+                // Landmarks come from the original frame: the swapped face has
+                // the source's mouth, which is the thing being replaced.
+                if let points = try? landmarkDetector.landmarks(for: target, in: untouched) {
+                    mouthMask.restore(from: untouched, into: &output, landmarks: points)
+                }
+            }
             timings.compositeMilliseconds += Date().timeIntervalSince(clock) * 1000
 
             if let enhancer, let enhancerCompositor {

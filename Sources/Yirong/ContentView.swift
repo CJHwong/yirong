@@ -7,97 +7,160 @@ struct ContentView: View {
     @StateObject private var engine = SwapEngine()
     @State private var camera = CameraController()
     @State private var devices: [AVCaptureDevice] = []
-    @State private var selectedDeviceID: String = ""
+    @State private var selectedDeviceID = ""
     @State private var cameraError: String?
+    @State private var showInspector = true
+    @State private var sourceName: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            preview
-            controls
-        }
-        .frame(minWidth: 900, minHeight: 640)
-        .onAppear(perform: start)
+        preview
+            .toolbar { toolbarContent }
+            .inspector(isPresented: $showInspector) {
+                settings
+                    .inspectorColumnWidth(min: 240, ideal: 280, max: 340)
+            }
+            .navigationTitle("Deep Live Cam")
+            .navigationSubtitle(subtitle)
+            .frame(minWidth: 760, minHeight: 520)
+            .onAppear(perform: start)
+            .onReceive(NotificationCenter.default.publisher(for: .chooseSourceFace)) { _ in
+                chooseSource()
+            }
     }
+
+    private var subtitle: String {
+        cameraError ?? (engine.sourceLoaded ? engine.status : "Choose a source face to begin")
+    }
+
+    // MARK: Preview
 
     private var preview: some View {
         ZStack {
-            Color.black
+            Rectangle().fill(.black)
             if let image = engine.previewImage {
                 Image(decorative: image, scale: 1, orientation: .up)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
             } else {
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text(cameraError ?? "Waiting for camera…")
-                        .foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label(cameraError == nil ? "Waiting for Camera" : "Camera Unavailable",
+                          systemImage: cameraError == nil ? "video" : "video.slash")
+                } description: {
+                    Text(cameraError ?? "The preview will appear once the camera starts.")
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var controls: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Picker("Camera", selection: $selectedDeviceID) {
-                    ForEach(devices, id: \.uniqueID) { device in
-                        Text(device.localizedName).tag(device.uniqueID)
-                    }
-                }
-                .frame(maxWidth: 320)
-                .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
+    // MARK: Toolbar
 
-                Picker("Model", selection: $engine.modelID) {
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Picker("Camera", selection: $selectedDeviceID) {
+                ForEach(devices, id: \.uniqueID) { device in
+                    Text(device.localizedName).tag(device.uniqueID)
+                }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 220)
+            .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
+            .help("Camera")
+        }
+
+        ToolbarItem {
+            Button(action: chooseSource) {
+                Label("Source Face", systemImage: "person.crop.square")
+            }
+            .help("Choose the face to wear (⌘O)")
+        }
+
+        ToolbarItem {
+            Toggle(isOn: $engine.swapEnabled) {
+                Label("Swap", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .disabled(!engine.sourceLoaded)
+            .help("Enable face swapping")
+        }
+
+        ToolbarItem(placement: .status) {
+            Text("\(engine.framesPerSecond, format: .number.precision(.fractionLength(1))) fps")
+                .font(.system(.body, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .help("Frames per second")
+        }
+
+        ToolbarItem {
+            Button {
+                showInspector.toggle()
+            } label: {
+                Label("Inspector", systemImage: "sidebar.trailing")
+            }
+            .help("Show or hide options")
+        }
+    }
+
+    // MARK: Inspector
+
+    private var settings: some View {
+        Form {
+            Section("Source") {
+                LabeledContent("Face") {
+                    Text(sourceName ?? "None")
+                        .foregroundStyle(sourceName == nil ? .secondary : .primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Button("Choose Face…", action: chooseSource)
+            }
+
+            Section("Model") {
+                Picker("Swapper", selection: $engine.modelID) {
                     ForEach(SwapModelSpec.all) { spec in
                         Text(spec.displayName).tag(spec.id)
                     }
                 }
-                .frame(maxWidth: 190)
-
-                Button("Choose source face…", action: chooseSource)
-
-                Toggle("Swap", isOn: $engine.swapEnabled)
-                    .toggleStyle(.switch)
-                    .disabled(!engine.sourceLoaded)
-
-                Toggle("All faces", isOn: $engine.allFaces)
-                    .toggleStyle(.switch)
-                    .disabled(!engine.sourceLoaded)
-
-                Toggle("Fast detect", isOn: $engine.fastDetect)
-                    .toggleStyle(.switch)
-                    .help("Detect on one frame in three. Faster, but the swap trails quick movement.")
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    Text("Sharpen")
-                    Slider(value: $engine.sharpness, in: 0...1.5)
-                        .frame(width: 90)
-                    Text(String(format: "%.1f", engine.sharpness))
-                        .monospacedDigit()
-                        .frame(width: 24, alignment: .trailing)
+                if let note = SwapModelSpec.all.first(where: { $0.id == engine.modelID })?.licenceNote {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .font(.caption)
-
-                Text(String(format: "%.1f fps", engine.framesPerSecond))
-                    .monospacedDigit()
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(engine.framesPerSecond >= 10 ? Color.green : Color.orange)
             }
 
-            HStack {
-                Text(cameraError ?? engine.status)
-                    .font(.caption)
-                    .foregroundStyle(cameraError == nil ? Color.secondary : Color.red)
-                    .lineLimit(1)
-                Spacer()
+            Section("Face") {
+                Toggle("Swap every face", isOn: $engine.allFaces)
+                Toggle("Keep original mouth", isOn: $engine.mouthMask)
+                    .help("Preserves the real mouth so speech looks right. Costs about 7 ms a frame.")
+                if engine.mouthMask {
+                    LabeledContent("Mouth size") {
+                        Slider(value: $engine.mouthMaskSize, in: 0.2...2)
+                    }
+                }
+                LabeledContent("Opacity") {
+                    Slider(value: $engine.opacity, in: 0...1)
+                }
+                LabeledContent("Sharpen") {
+                    Slider(value: $engine.sharpness, in: 0...1.5)
+                }
+            }
+
+            Section("Performance") {
+                Toggle("Fast detect", isOn: $engine.fastDetect)
+                    .help("Detects on one frame in three. Faster, but the swap trails quick movement.")
+                LabeledContent("Detect", value: milliseconds(engine.lastTimings.detectMilliseconds))
+                LabeledContent("Swap", value: milliseconds(engine.lastTimings.swapMilliseconds))
+                LabeledContent("Blend", value: milliseconds(engine.lastTimings.compositeMilliseconds))
             }
         }
-        .padding(12)
-        .background(.bar)
+        .formStyle(.grouped)
     }
+
+    private func milliseconds(_ value: Double) -> String {
+        value > 0 ? String(format: "%.0f ms", value) : "–"
+    }
+
+    // MARK: Wiring
 
     private func start() {
         engine.loadModels(from: ModelLocator.directory)
@@ -106,17 +169,21 @@ struct ContentView: View {
             engine.modelID = model
         }
         if let preset = ProcessInfo.processInfo.environment["YR_SOURCE"] {
-            engine.setSource(url: URL(fileURLWithPath: preset))
+            let url = URL(fileURLWithPath: preset)
+            sourceName = url.lastPathComponent
+            engine.setSource(url: url)
         }
+
         // Both run on the capture queue: the guard keeps discarded frames from
         // costing a copy, and processing hands straight to the pipeline queue
         // without a main-actor round trip.
         camera.shouldProcess = { engine.beginFrameIfIdle() }
         camera.onFrame = { frame in engine.process(frame: frame) }
+
         AVCaptureDevice.requestAccess(for: .video) { granted in
             Task { @MainActor in
                 guard granted else {
-                    cameraError = "Camera access denied. Grant it in System Settings > Privacy & Security > Camera."
+                    cameraError = "Camera access denied. Grant it in System Settings › Privacy & Security › Camera."
                     return
                 }
                 devices = CameraController.availableCameras()
@@ -136,7 +203,7 @@ struct ContentView: View {
             cameraError = nil
             try camera.start(device: device)
         } catch {
-            cameraError = "\(error.localizedDescription)"
+            cameraError = error.localizedDescription
         }
     }
 
@@ -144,11 +211,16 @@ struct ContentView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
-        panel.message = "Pick a photo of the face to wear"
-        if panel.runModal() == .OK, let url = panel.url {
-            engine.setSource(url: url)
-        }
+        panel.message = "Choose a photo of the face to wear"
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        sourceName = url.lastPathComponent
+        engine.setSource(url: url)
     }
+}
+
+extension Notification.Name {
+    static let chooseSourceFace = Notification.Name("chooseSourceFace")
 }
 
 /// Models live in the bundle when packaged and in the source tree during

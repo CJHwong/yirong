@@ -49,6 +49,7 @@ final class SwapEngine: ObservableObject {
     @Published var previewImage: CGImage?
     @Published var status: String = "Loading models…"
     @Published var framesPerSecond: Double = 0
+    @Published var lastTimings = FaceSwapPipeline.Timings()
     @Published var sourceLoaded = false
 
     @Published var swapEnabled = true {
@@ -69,6 +70,26 @@ final class SwapEngine: ObservableObject {
     }
     /// Unsharp strength on the swapped patch. The patch is 128 or 256 pixels
     /// while a close-up face is often 400+, so it is magnified on paste.
+    /// Keeps the target's own mouth so speech looks right. Costs about 7ms.
+    @Published var mouthMask = false {
+        didSet {
+            let enabled = mouthMask
+            work.async { [state] in state.pipeline?.mouthMaskEnabled = enabled }
+        }
+    }
+    @Published var mouthMaskSize: Double = 1.0 {
+        didSet {
+            let value = Float(mouthMaskSize)
+            work.async { [state] in state.pipeline?.mouthMaskSize = value }
+        }
+    }
+    /// How strongly the swapped face replaces the original.
+    @Published var opacity: Double = 1.0 {
+        didSet {
+            let value = Float(opacity)
+            work.async { [state] in state.pipeline?.opacity = value }
+        }
+    }
     @Published var sharpness: Double = 0.6 {
         didSet {
             // Capture the value here, on the main actor. Reading it from the
@@ -178,6 +199,7 @@ final class SwapEngine: ObservableObject {
 
             Task { @MainActor in
                 self.previewImage = image
+                self.lastTimings = timings
                 self.recordFrame(milliseconds: elapsed)
                 if let failure {
                     self.status = failure
