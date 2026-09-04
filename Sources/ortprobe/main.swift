@@ -12,7 +12,9 @@ let modelPath = CommandLine.arguments.count > 1
 
 do {
     let start = Date()
-    let model = try OnnxModel(path: modelPath)
+    let units: ComputeUnits = CommandLine.arguments.count > 2
+        ? (ComputeUnits(rawValue: CommandLine.arguments[2]) ?? .cpuAndGPU) : .cpuAndGPU
+    let model = try OnnxModel(path: modelPath, computeUnits: units)
     let loadSeconds = Date().timeIntervalSince(start)
 
     var inputs: [String: Tensor] = [:]
@@ -36,9 +38,9 @@ do {
     }
     timings.sort()
     let median = timings[timings.count / 2]
-    print(String(format: "%@  load %.2fs  median %7.2f ms  -> %5.1f fps   inputs %@",
-                 (modelPath as NSString).lastPathComponent, loadSeconds, median,
-                 1000.0 / median, String(describing: model.inputShapes)))
+    print(String(format: "%@  [%@]  load %.2fs  median %7.2f ms  -> %5.1f fps",
+                 (modelPath as NSString).lastPathComponent, units.rawValue,
+                 loadSeconds, median, 1000.0 / median))
 } catch {
     FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
     exit(1)

@@ -176,18 +176,21 @@ public struct SwapModelSpec: Identifiable, Hashable {
     ///
     /// ghost 2 and ghost 3 are dominated by ghost 1: the same identity for 1.4x
     /// and 1.7x the cost.
+    /// What the picker offers. Everything else stays in `candidates` for
+    /// modelbench; the full table is above.
+    ///
+    /// alphaface is excluded despite scoring 0.886. Reaching 10fps would need
+    /// the swap under about 76ms and it runs at 362ms, with nothing left to
+    /// reclaim: profiling puts all of it inside fused CoreML partitions, ALL
+    /// computes no faster, the Neural Engine is five times slower, and fp16 is
+    /// worth about 1.15x on this hardware.
+    ///
+    /// ghost is dropped on looks rather than numbers. It scores 0.858 but reads
+    /// wrong, and its id(tgt) of 0.398 is the lowest measured, so it discards
+    /// more of the original face than anything else here.
     public static var all: [SwapModelSpec] = [
-        simswap256,          //  38.2ms  0.807
-        ghost(1),            //  47.5ms  0.858  Apache-2.0
-        hyperswap("a"),      //  51.7ms  0.876
-        hyperswap("c"),      //  52.3ms  0.842
-        hyperswap("b"),      //  52.5ms  0.835
-        hififace256,         //  64.4ms  0.753
-        inswapper128,        //  66.1ms  0.928  strongest identity
-        ghost(2),            //  67.2ms  0.859
-        ghost(3),            //  90.0ms  0.856
-        simswap512,          //  93.1ms  0.756
-        alphaface256,        // 473.7ms  0.886  accurate but very slow
+        hyperswap("c"),   // 51.2ms  src 0.842  tgt 0.504
+        inswapper128,     // 63.5ms  src 0.928  tgt 0.470
     ]
 
     /// True when every file this model needs is present.
