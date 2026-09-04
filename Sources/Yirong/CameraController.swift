@@ -67,22 +67,8 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
 
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-        let stride = CVPixelBufferGetBytesPerRow(pixelBuffer)
-        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return }
-
         let conversionStart = Date()
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        pixels.withUnsafeMutableBytes { destination in
-            for row in 0..<height {
-                let source = base.advanced(by: row * stride)
-                destination.baseAddress!
-                    .advanced(by: row * width * 4)
-                    .copyMemory(from: source, byteCount: width * 4)
-            }
-        }
-        let buffer = ImageBuffer(width: width, height: height, pixels: pixels)
+        guard let buffer = ImageBuffer(pixelBuffer: pixelBuffer) else { return }
         lastConversionMilliseconds = Date().timeIntervalSince(conversionStart) * 1000
         onFrame?(buffer)
     }

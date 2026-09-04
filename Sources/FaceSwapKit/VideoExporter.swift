@@ -121,7 +121,10 @@ public final class VideoExporter {
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(sample) else { continue }
             let presentationTime = CMSampleBufferGetPresentationTimeStamp(sample)
 
-            let frame = Self.imageBuffer(from: pixelBuffer)
+            CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+            let frame = ImageBuffer(pixelBuffer: pixelBuffer)
+            CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
+            guard let frame else { continue }
             let processed = try pipeline.process(frame, allFaces: allFaces)
 
             while !videoInput.isReadyForMoreMediaData {
@@ -156,24 +159,6 @@ public final class VideoExporter {
         if writer.status == .failed {
             throw ExportError.cannotWrite(writer.error?.localizedDescription ?? "unknown")
         }
-    }
-
-    static func imageBuffer(from pixelBuffer: CVPixelBuffer) -> ImageBuffer {
-        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-        let stride = CVPixelBufferGetBytesPerRow(pixelBuffer)
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        if let base = CVPixelBufferGetBaseAddress(pixelBuffer) {
-            pixels.withUnsafeMutableBytes { destination in
-                for row in 0..<height {
-                    destination.baseAddress!.advanced(by: row * width * 4)
-                        .copyMemory(from: base.advanced(by: row * stride), byteCount: width * 4)
-                }
-            }
-        }
-        return ImageBuffer(width: width, height: height, pixels: pixels)
     }
 
     static func pixelBuffer(from image: ImageBuffer, pool: CVPixelBufferPool?) -> CVPixelBuffer? {
