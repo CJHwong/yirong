@@ -71,6 +71,16 @@ struct ContentView: View {
 
                 Spacer()
 
+                HStack(spacing: 6) {
+                    Text("Sharpen")
+                    Slider(value: $engine.sharpness, in: 0...1.5)
+                        .frame(width: 90)
+                    Text(String(format: "%.1f", engine.sharpness))
+                        .monospacedDigit()
+                        .frame(width: 24, alignment: .trailing)
+                }
+                .font(.caption)
+
                 Text(String(format: "%.1f fps", engine.framesPerSecond))
                     .monospacedDigit()
                     .font(.system(.body, design: .monospaced))

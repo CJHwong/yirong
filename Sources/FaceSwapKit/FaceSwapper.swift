@@ -153,6 +153,17 @@ public struct Compositor {
         feather = mask.values.map { $0 / 255 }
     }
 
+    /// Catmull-Rom weights for one axis.
+    @inline(__always)
+    private func cubicWeights(_ t: Float) -> SIMD4<Float> {
+        let t2 = t * t, t3 = t2 * t
+        return SIMD4(
+            0.5 * (-t3 + 2 * t2 - t),
+            0.5 * (3 * t3 - 5 * t2 + 2),
+            0.5 * (-3 * t3 + 4 * t2 + t),
+            0.5 * (t3 - t2))
+    }
+
     @inline(__always)
     private func featherAt(x: Float, y: Float) -> Float {
         let x0 = Int(x), y0 = Int(y)
@@ -182,6 +193,12 @@ public struct Compositor {
         let patchWidth = patch.width
         let patchHeight = patch.height
 
+        // The transform maps frame pixels into patch pixels, so a scale below 1
+        // means the patch is being magnified. Cubic resampling is worth its
+        // extra taps only in that direction; shrinking looks the same either way.
+        let patchScale = (transform.m.0 * transform.m.0 + transform.m.3 * transform.m.3).squareRoot()
+        let useCubic = patchScale < 0.95
+
         frame.pixels.withUnsafeMutableBufferPointer { destination in
             patch.pixels.withUnsafeBufferPointer { source in
                 for y in top..<bottom {
@@ -199,11 +216,29 @@ public struct Compositor {
                         let px = Int(sampleX), py = Int(sampleY)
                         guard px >= 0, py >= 0, px < patchWidth - 1, py < patchHeight - 1 else { continue }
                         let fx = sampleX - Float(px), fy = sampleY - Float(py)
+                        let frameOffset = (y * frameWidth + x) * ImageBuffer.channels
+
+                        if useCubic, px >= 1, py >= 1, px < patchWidth - 2, py < patchHeight - 2 {
+                            let wx = cubicWeights(fx), wy = cubicWeights(fy)
+                            for channel in 0..<3 {
+                                var accumulated: Float = 0
+                                for row in 0..<4 {
+                                    let rowBase = ((py - 1 + row) * patchWidth + px - 1) * ImageBuffer.channels + channel
+                                    let a = Float(source[rowBase])
+                                    let b = Float(source[rowBase + ImageBuffer.channels])
+                                    let c = Float(source[rowBase + 2 * ImageBuffer.channels])
+                                    let d = Float(source[rowBase + 3 * ImageBuffer.channels])
+                                    accumulated += wy[row] * (wx[0] * a + wx[1] * b + wx[2] * c + wx[3] * d)
+                                }
+                                let existing = Float(destination[frameOffset + channel])
+                                destination[frameOffset + channel] =
+                                    UInt8(clamping: Int((alpha * accumulated + (1 - alpha) * existing).rounded()))
+                            }
+                            continue
+                        }
 
                         let topLeft = (py * patchWidth + px) * ImageBuffer.channels
                         let bottomLeft = topLeft + patchWidth * ImageBuffer.channels
-                        let frameOffset = (y * frameWidth + x) * ImageBuffer.channels
-
                         for channel in 0..<3 {
                             let t = Float(source[topLeft + channel]) * (1 - fx)
                                   + Float(source[topLeft + ImageBuffer.channels + channel]) * fx

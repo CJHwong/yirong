@@ -30,6 +30,10 @@ do {
     }
 
     let pipeline = try FaceSwapPipeline(modelsDirectory: root.appendingPathComponent("Models"), spec: spec)
+    if let index = arguments.firstIndex(of: "--sharpness"), index + 1 < arguments.count {
+        pipeline.sharpness = Float(arguments[index + 1]) ?? 0.6
+    }
+    print("sharpness: \(pipeline.sharpness)")
     print("model: \(spec.displayName) (\(spec.cropSize)px crop)")
 
     let sourceFaces = try pipeline.detector.detect(in: sourceImage)

@@ -67,6 +67,16 @@ final class SwapEngine: ObservableObject {
     @Published var modelID: String = SwapModelSpec.inswapper128.id {
         didSet { selectModel(modelID) }
     }
+    /// Unsharp strength on the swapped patch. The patch is 128 or 256 pixels
+    /// while a close-up face is often 400+, so it is magnified on paste.
+    @Published var sharpness: Double = 0.6 {
+        didSet {
+            // Capture the value here, on the main actor. Reading it from the
+            // work queue is what crashed an earlier version of this file.
+            let amount = Float(sharpness)
+            work.async { [state] in state.pipeline?.sharpness = amount }
+        }
+    }
 
     /// Set YR_TRACE=1 to print a per-stage breakdown to stderr. Set
     /// YR_SOURCE=<path> to preload a source face without using the panel.

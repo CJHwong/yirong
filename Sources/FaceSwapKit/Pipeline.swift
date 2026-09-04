@@ -26,6 +26,11 @@ public final class FaceSwapPipeline {
         didSet { frameIndex = 0 }
     }
 
+    /// Unsharp strength applied to the swapped patch before it is pasted.
+    /// 0 disables it. Around 0.6 counteracts the softening from magnifying a
+    /// 256px patch onto a larger face without looking crunchy.
+    public var sharpness: Float = 0.6
+
     /// Weight given to each new detection when smoothing landmarks.
     public var trackerResponsiveness: Float {
         get { tracker.responsiveness }
@@ -98,8 +103,11 @@ public final class FaceSwapPipeline {
         var output = frame
         for target in targets {
             clock = Date()
-            let (patch, transform) = try swapper.swap(
+            var (patch, transform) = try swapper.swap(
                 target: target, in: frame, sourceEmbedding: sourceEmbedding)
+            if sharpness > 0 {
+                patch = patch.sharpened(amount: sharpness)
+            }
             timings.swapMilliseconds += Date().timeIntervalSince(clock) * 1000
 
             clock = Date()
