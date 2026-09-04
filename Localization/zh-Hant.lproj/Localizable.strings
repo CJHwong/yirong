@@ -80,3 +80,5 @@
 "gallery.noFace" = "%@ 裡找不到臉孔，未加入。";
 "Mirror preview" = "鏡像預覽";
 "Shows the preview the way a mirror would. Exports keep the camera's own orientation." = "像照鏡子一樣顯示預覽。匯出時維持相機原本的方向。";
+"Getting the models" = "正在取得模型";
+"models.note" = "模型直接向發布者下載，適用他們的授權條款。本程式不轉散布這些模型。";

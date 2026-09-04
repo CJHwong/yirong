@@ -71,3 +71,42 @@ public enum ModelShapePinner {
         return changed
     }
 }
+
+/// Lifts inswapper's projection matrix out of its own initialisers.
+///
+/// The model needs a 512x512 matrix to turn an ArcFace embedding into its
+/// latent, but does not take it as an input, so it has to be read out of the
+/// file and kept alongside.
+public enum EmbeddingMapExtractor {
+    public enum ExtractError: Error, CustomStringConvertible {
+        case notFound(String)
+
+        public var description: String {
+            switch self {
+            case .notFound(let path): return "no 512x512 matrix in \(path)"
+            }
+        }
+    }
+
+    @discardableResult
+    public static func extract(from source: URL, to destination: URL) throws -> Int {
+        let model = try Onnx_ModelProto(serializedBytes: try Data(contentsOf: source))
+
+        // It is the last initialiser in the graph, but search by shape rather
+        // than position so a re-exported model does not silently give the wrong
+        // tensor.
+        guard let tensor = model.graph.initializer.last(where: { $0.dims == [512, 512] })
+        else { throw ExtractError.notFound(source.path) }
+
+        var values: [Float]
+        if !tensor.rawData.isEmpty {
+            values = tensor.rawData.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        } else {
+            values = tensor.floatData
+        }
+        guard values.count == 512 * 512 else { throw ExtractError.notFound(source.path) }
+
+        try values.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: destination)
+        return values.count
+    }
+}

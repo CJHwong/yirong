@@ -38,9 +38,21 @@ message ValueInfoProto {
   string doc_string = 3;
 }
 
+// Enough of a tensor to read inswapper's projection matrix out of the
+// initialisers. Weights of models that are only being reshaped still
+// round-trip as unknown fields, since GraphProto.node is not modelled.
+message TensorProto {
+  repeated int64 dims = 1;
+  int32 data_type = 2;
+  string name = 8;
+  bytes raw_data = 9;
+  repeated float float_data = 4 [packed = true];
+}
+
 message GraphProto {
-  // Nodes and initialisers are left out on purpose; they round-trip untouched.
+  // Nodes are left out on purpose; they round-trip untouched.
   string name = 2;
+  repeated TensorProto initializer = 5;
   repeated ValueInfoProto input = 11;
   repeated ValueInfoProto output = 12;
   repeated ValueInfoProto value_info = 13;

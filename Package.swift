@@ -83,6 +83,12 @@ let package = Package(
             linkerSettings: ortLinker
         ),
         .executableTarget(
+            name: "fetchmodels",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/fetchmodels",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
             name: "pinmodel",
             dependencies: ["FaceSwapKit"],
             path: "Sources/pinmodel",

@@ -14,6 +14,17 @@ for argument in arguments.dropFirst(3) where argument.contains("=") {
     let parts = argument.split(separator: "=", maxSplits: 1)
     shapes[String(parts[0])] = parts[1].split(separator: ",").compactMap { Int64($0) }
 }
+if arguments.contains("--emap") {
+    do {
+        let count = try EmbeddingMapExtractor.extract(
+            from: URL(fileURLWithPath: arguments[1]), to: URL(fileURLWithPath: arguments[2]))
+        print("extracted \(count) floats")
+        exit(0)
+    } catch {
+        FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
+        exit(1)
+    }
+}
 do {
     let changed = try ModelShapePinner.pin(
         modelAt: URL(fileURLWithPath: arguments[1]),

@@ -80,3 +80,5 @@
 "gallery.noFace" = "No face found in %@, so it was not added.";
 "Mirror preview" = "Mirror preview";
 "Shows the preview the way a mirror would. Exports keep the camera's own orientation." = "Shows the preview the way a mirror would. Exports keep the camera's own orientation.";
+"Getting the models" = "Getting the models";
+"models.note" = "The models are downloaded from the people who published them, so their terms apply. They are not redistributed with this app.";

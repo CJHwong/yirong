@@ -6,6 +6,7 @@ import FaceSwapKit
 struct ContentView: View {
     @StateObject private var engine = SwapEngine()
     @StateObject private var gallery = FaceGallery()
+    @StateObject private var setup = ModelSetup(directory: ModelLocator.directory)
     @State private var camera = CameraController()
     @State private var devices: [AVCaptureDevice] = []
     @State private var selectedDeviceID = ""
@@ -13,7 +14,9 @@ struct ContentView: View {
     @State private var showInspector = true
 
     var body: some View {
-        preview
+        Group {
+            if setup.canStart { preview } else { setupView }
+        }
             .toolbar { toolbarContent }
             .inspector(isPresented: $showInspector) {
                 settings
@@ -23,7 +26,13 @@ struct ContentView: View {
             .navigationSubtitle(subtitle)
             .frame(minWidth: 760, minHeight: 520)
             .frame(idealWidth: 1180, idealHeight: 760)
-            .onAppear(perform: start)
+            .onAppear {
+                setup.begin()
+                if setup.canStart { start() }
+            }
+            .onChange(of: setup.canStart) { _, ready in
+                if ready { start() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .chooseSourceFace)) { _ in
                 chooseSource()
             }
@@ -36,6 +45,46 @@ struct ContentView: View {
         guard engine.sourceLoaded else { return String(localized: "status.noSourceFace") }
         let model = SwapModelSpec.all.first { $0.id == engine.modelID }?.displayName ?? engine.modelID
         return String(format: "%@ · %.1f fps", model, engine.framesPerSecond)
+    }
+
+    /// Shown until the models needed for a first swap are in place.
+    private var setupView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "arrow.down.circle")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Getting the models")
+                .font(.title3)
+
+            switch setup.phase {
+            case .downloading(let what, let licence, let step, let total, let fraction, let megabytes):
+                VStack(spacing: 6) {
+                    Text(what).font(.callout)
+                    if let fraction {
+                        ProgressView(value: fraction).frame(width: 320)
+                    } else {
+                        ProgressView().frame(width: 320)
+                    }
+                    Text(verbatim: "\(step)/\(total) · \(megabytes) MB")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !licence.isEmpty {
+                        Text(licence).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            case .failed(let reason):
+                Text(reason)
+                    .font(.caption).foregroundStyle(Color.red)
+                    .multilineTextAlignment(.center).frame(maxWidth: 360)
+            default:
+                ProgressView().frame(width: 320)
+            }
+
+            Text("models.note")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).frame(maxWidth: 380)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(40)
     }
 
     // MARK: Preview
