@@ -69,3 +69,6 @@
 "hold.moved" = "Face moved abruptly - holding last frame";
 "hold.angle" = "Poor angle - holding last frame";
 "hold.lost" = "Face lost - holding last frame";
+
+/* Source */
+"source.default" = "Default face";

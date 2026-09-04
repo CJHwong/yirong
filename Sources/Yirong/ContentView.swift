@@ -201,10 +201,15 @@ struct ContentView: View {
            SwapModelSpec.all.contains(where: { $0.id == model }) {
             engine.modelID = model
         }
+        // A bundled face means the preview does something the moment it starts,
+        // rather than showing an untouched camera until one is chosen.
         if let preset = ProcessInfo.processInfo.environment["YR_SOURCE"] {
             let url = URL(fileURLWithPath: preset)
             sourceName = url.lastPathComponent
             engine.setSource(url: url)
+        } else if let bundled = Bundle.main.url(forResource: "DefaultSource", withExtension: "jpg") {
+            sourceName = String(localized: "source.default")
+            engine.setSource(url: bundled)
         }
 
         // Both run on the capture queue: the guard keeps discarded frames from

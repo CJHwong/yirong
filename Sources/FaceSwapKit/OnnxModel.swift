@@ -89,7 +89,15 @@ public final class OnnxModel {
     private let inputNameBuffers: [UnsafeMutablePointer<CChar>]
     private let outputNameBuffers: [UnsafeMutablePointer<CChar>]
 
-    public init(path rawPath: String, computeUnits: ComputeUnits = .cpuAndGPU) throws {
+    /// `freeDimensions` pins named dynamic dimensions at session creation.
+    ///
+    /// CoreML will not compile an unbounded dimension and drops such a model to
+    /// the CPU. Rewriting the ONNX offline works but needs a script, which a
+    /// shipped app has no way to run, so the models are pinned here instead and
+    /// can be used exactly as downloaded.
+    public init(path rawPath: String,
+                computeUnits: ComputeUnits = .cpuAndGPU,
+                freeDimensions: [String: Int64] = [:]) throws {
         let api = runtime.api
         var cacheDirectory: String?
 
@@ -132,6 +140,12 @@ public final class OnnxModel {
                 api.pointee.SessionOptionsAppendExecutionProvider(
                     options, "CoreML", &keyPointers, &valuePointers, keys.count),
                 "AppendExecutionProvider(CoreML)")
+        }
+
+        for (name, value) in freeDimensions {
+            try runtime.check(
+                api.pointee.AddFreeDimensionOverrideByName(options, name, value),
+                "AddFreeDimensionOverrideByName(\(name))")
         }
 
         var session: OpaquePointer?

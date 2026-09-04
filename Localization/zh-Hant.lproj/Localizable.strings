@@ -69,3 +69,6 @@
 "hold.moved" = "臉部移動太快，畫面暫停";
 "hold.angle" = "角度太側，畫面暫停";
 "hold.lost" = "找不到臉孔，畫面暫停";
+
+/* Source */
+"source.default" = "預設臉孔";

@@ -14,7 +14,15 @@ do {
     let start = Date()
     let units: ComputeUnits = CommandLine.arguments.count > 2
         ? (ComputeUnits(rawValue: CommandLine.arguments[2]) ?? .cpuAndGPU) : .cpuAndGPU
-    let model = try OnnxModel(path: modelPath, computeUnits: units)
+    // ortprobe <model> [units] [dimName=value ...]
+    var freeDimensions: [String: Int64] = [:]
+    for argument in CommandLine.arguments.dropFirst(3) {
+        let parts = argument.split(separator: "=")
+        if parts.count == 2, let value = Int64(parts[1]) {
+            freeDimensions[String(parts[0])] = value
+        }
+    }
+    let model = try OnnxModel(path: modelPath, computeUnits: units, freeDimensions: freeDimensions)
     let loadSeconds = Date().timeIntervalSince(start)
 
     var inputs: [String: Tensor] = [:]

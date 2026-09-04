@@ -24,6 +24,9 @@ for lproj in "$ROOT/Localization"/*.lproj; do
     cp -R "$lproj" "$APP/Contents/Resources/"
 done
 
+# A face to start with, so the app does something before anything is chosen.
+cp "$ROOT/Resources/DefaultSource.jpg" "$APP/Contents/Resources/"
+
 # The model set runs to several gigabytes, so it is not copied into the bundle.
 # Application Support is pointed at the working tree instead; the app checks
 # there first. A distributed build would place real files at the same path.
