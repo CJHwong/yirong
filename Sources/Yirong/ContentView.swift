@@ -28,8 +28,13 @@ struct ContentView: View {
             }
     }
 
+    /// Kept short. The window subtitle truncates, and per-stage timings already
+    /// live in the inspector, so this carries only what stays useful at a glance.
     private var subtitle: String {
-        cameraError ?? (engine.sourceLoaded ? engine.status : "Choose a source face to begin")
+        if let cameraError { return cameraError }
+        guard engine.sourceLoaded else { return "No source face" }
+        let model = SwapModelSpec.all.first { $0.id == engine.modelID }?.displayName ?? engine.modelID
+        return String(format: "%@ · %.1f fps", model, engine.framesPerSecond)
     }
 
     // MARK: Preview
@@ -57,45 +62,28 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            Picker("Camera", selection: $selectedDeviceID) {
-                ForEach(devices, id: \.uniqueID) { device in
-                    Text(device.localizedName).tag(device.uniqueID)
-                }
-            }
-            .labelsHidden()
-            .frame(maxWidth: 220)
-            .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
-            .help("Camera")
-        }
-
-        ToolbarItem {
+        // Nothing takes the navigation placement: a wide control there crowds
+        // the window buttons. The camera belongs in the inspector anyway, since
+        // it is picked once rather than adjusted.
+        ToolbarItemGroup {
             Button(action: chooseSource) {
                 Label("Source Face", systemImage: "person.crop.square")
             }
-            .help("Choose the face to wear (⌘O)")
-        }
+            .help("Choose the face to wear (\u{2318}O)")
 
-        ToolbarItem {
             Toggle(isOn: $engine.swapEnabled) {
-                Label("Swap", systemImage: "arrow.triangle.2.circlepath")
+                Label(engine.swapEnabled ? "Swapping" : "Swap Off",
+                      systemImage: engine.swapEnabled ? "person.fill.checkmark" : "person.slash")
             }
             .disabled(!engine.sourceLoaded)
-            .help("Enable face swapping")
-        }
-
-        ToolbarItem(placement: .status) {
-            Text("\(engine.framesPerSecond, format: .number.precision(.fractionLength(1))) fps")
-                .font(.system(.body, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .help("Frames per second")
+            .help(engine.sourceLoaded ? "Turn face swapping on or off" : "Choose a source face first")
         }
 
         ToolbarItem {
             Button {
                 showInspector.toggle()
             } label: {
-                Label("Inspector", systemImage: "sidebar.trailing")
+                Label("Options", systemImage: "sidebar.trailing")
             }
             .help("Show or hide options")
         }
@@ -105,6 +93,15 @@ struct ContentView: View {
 
     private var settings: some View {
         Form {
+            Section("Camera") {
+                Picker("Device", selection: $selectedDeviceID) {
+                    ForEach(devices, id: \.uniqueID) { device in
+                        Text(device.localizedName).tag(device.uniqueID)
+                    }
+                }
+                .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
+            }
+
             Section("Source") {
                 LabeledContent("Face") {
                     Text(sourceName ?? "None")
@@ -146,6 +143,10 @@ struct ContentView: View {
             }
 
             Section("Performance") {
+                LabeledContent("Frame rate") {
+                    Text("\(engine.framesPerSecond, format: .number.precision(.fractionLength(1))) fps")
+                        .font(.system(.body, design: .monospaced))
+                }
                 Toggle("Fast detect", isOn: $engine.fastDetect)
                     .help("Detects on one frame in three. Faster, but the swap trails quick movement.")
                 LabeledContent("Detect", value: milliseconds(engine.lastTimings.detectMilliseconds))
