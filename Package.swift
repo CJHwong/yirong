@@ -33,6 +33,24 @@ let package = Package(
             linkerSettings: ortLinker
         ),
         .executableTarget(
+            name: "Yirong",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/Yirong",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
+            name: "pipebench",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/pipebench",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
+            name: "swapimage",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/swapimage",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
             name: "ortprobe",
             dependencies: ["FaceSwapKit"],
             path: "Sources/ortprobe",

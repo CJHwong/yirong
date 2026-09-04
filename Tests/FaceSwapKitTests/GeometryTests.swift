@@ -56,6 +56,26 @@ final class GeometryTests: XCTestCase {
         }
     }
 
+    /// insightface branches on which of 112/128 divides the crop size. The 128
+    /// case is ratio 1.0 plus an 8px x shift, not a 128/112 rescale.
+    func testAlignmentTemplateMatchesInsightface() {
+        let expected112: [SIMD2<Float>] = [
+            SIMD2(38.2946, 51.6963), SIMD2(73.5318, 51.5014), SIMD2(56.0252, 71.7366),
+            SIMD2(41.5493, 92.3655), SIMD2(70.7299, 92.2041)]
+        let expected128: [SIMD2<Float>] = [
+            SIMD2(46.2946, 51.6963), SIMD2(81.5318, 51.5014), SIMD2(64.0252, 71.7366),
+            SIMD2(49.5493, 92.3655), SIMD2(78.7299, 92.2041)]
+
+        for (actual, expected) in [(alignmentTemplate(cropSize: 112), expected112),
+                                   (alignmentTemplate(cropSize: 128), expected128)] {
+            XCTAssertEqual(actual.count, expected.count)
+            for index in 0..<expected.count {
+                XCTAssertEqual(actual[index].x, expected[index].x, accuracy: 1e-3)
+                XCTAssertEqual(actual[index].y, expected[index].y, accuracy: 1e-3)
+            }
+        }
+    }
+
     func testNonMaximumSuppressionKeepsBestAndDropsOverlap() {
         let strong = Face(box: Rect(x0: 0, y0: 0, x1: 100, y1: 100), score: 0.9, landmarks: [])
         let overlapping = Face(box: Rect(x0: 5, y0: 5, x1: 100, y1: 100), score: 0.5, landmarks: [])

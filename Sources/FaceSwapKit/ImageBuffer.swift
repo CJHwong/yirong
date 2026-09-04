@@ -1,0 +1,165 @@
+import Foundation
+import CoreGraphics
+import simd
+
+/// An 8-bit BGRA image. BGRA is what CoreVideo hands back from the camera and
+/// what CoreGraphics draws into, so keeping it as the interchange format avoids
+/// a conversion on every frame.
+public struct ImageBuffer {
+    public var width: Int
+    public var height: Int
+    public var pixels: [UInt8]
+
+    public static let channels = 4
+
+    public init(width: Int, height: Int, pixels: [UInt8]) {
+        self.width = width
+        self.height = height
+        self.pixels = pixels
+    }
+
+    public init(width: Int, height: Int, fill: UInt8 = 0) {
+        self.width = width
+        self.height = height
+        self.pixels = [UInt8](repeating: fill, count: width * height * Self.channels)
+    }
+
+    @inline(__always)
+    public func pixel(x: Int, y: Int) -> SIMD4<Float> {
+        let offset = (y * width + x) * Self.channels
+        return SIMD4(Float(pixels[offset]), Float(pixels[offset + 1]),
+                     Float(pixels[offset + 2]), Float(pixels[offset + 3]))
+    }
+
+    /// Bilinear sample in pixel coordinates. Out-of-bounds reads clamp to zero,
+    /// matching cv2.warpAffine with a zero border.
+    @inline(__always)
+    func sampleBilinear(x: Float, y: Float) -> SIMD4<Float> {
+        let x0 = Int(floor(x)), y0 = Int(floor(y))
+        let x1 = x0 + 1, y1 = y0 + 1
+        if x1 < 0 || y1 < 0 || x0 >= width || y0 >= height { return SIMD4(repeating: 0) }
+
+        let fx = x - Float(x0), fy = y - Float(y0)
+        func at(_ px: Int, _ py: Int) -> SIMD4<Float> {
+            guard px >= 0, py >= 0, px < width, py < height else { return SIMD4(repeating: 0) }
+            return pixel(x: px, y: py)
+        }
+        let top = at(x0, y0) * (1 - fx) + at(x1, y0) * fx
+        let bottom = at(x0, y1) * (1 - fx) + at(x1, y1) * fx
+        return top * (1 - fy) + bottom * fy
+    }
+
+    /// Nearest-power resize used for the detector's letterbox. Bilinear, so it
+    /// matches cv2.resize's default closely enough for detection.
+    public func resized(width newWidth: Int, height newHeight: Int) -> ImageBuffer {
+        var output = ImageBuffer(width: newWidth, height: newHeight)
+        let scaleX = Float(width) / Float(newWidth)
+        let scaleY = Float(height) / Float(newHeight)
+        output.pixels.withUnsafeMutableBufferPointer { destination in
+            for y in 0..<newHeight {
+                let sourceY = (Float(y) + 0.5) * scaleY - 0.5
+                for x in 0..<newWidth {
+                    let sourceX = (Float(x) + 0.5) * scaleX - 0.5
+                    let sample = sampleBilinear(x: sourceX, y: sourceY)
+                    let offset = (y * newWidth + x) * Self.channels
+                    destination[offset] = UInt8(clamping: Int(sample.x.rounded()))
+                    destination[offset + 1] = UInt8(clamping: Int(sample.y.rounded()))
+                    destination[offset + 2] = UInt8(clamping: Int(sample.z.rounded()))
+                    destination[offset + 3] = 255
+                }
+            }
+        }
+        return output
+    }
+
+    /// Applies `transform` mapping this image's coordinates into an output of
+    /// the given size, equivalent to cv2.warpAffine with a zero border.
+    public func warped(by transform: Affine, width outWidth: Int, height outHeight: Int) -> ImageBuffer {
+        var output = ImageBuffer(width: outWidth, height: outHeight)
+        let inverse = transform.inverted()
+        output.pixels.withUnsafeMutableBufferPointer { destination in
+            for y in 0..<outHeight {
+                for x in 0..<outWidth {
+                    let source = inverse.apply(SIMD2(Float(x), Float(y)))
+                    let sample = sampleBilinear(x: source.x, y: source.y)
+                    let offset = (y * outWidth + x) * Self.channels
+                    destination[offset] = UInt8(clamping: Int(sample.x.rounded()))
+                    destination[offset + 1] = UInt8(clamping: Int(sample.y.rounded()))
+                    destination[offset + 2] = UInt8(clamping: Int(sample.z.rounded()))
+                    destination[offset + 3] = 255
+                }
+            }
+        }
+        return output
+    }
+
+    /// Planar CHW float tensor in RGB order, matching cv2.dnn.blobFromImage with
+    /// swapRB. Pixels are (value / scale) - mean / scale, expressed here as
+    /// (value - mean) * inverseScale to keep it in one multiply.
+    public func blob(mean: Float, inverseScale: Float) -> Tensor {
+        let pixelCount = width * height
+        var data = [Float](repeating: 0, count: 3 * pixelCount)
+        data.withUnsafeMutableBufferPointer { output in
+            pixels.withUnsafeBufferPointer { input in
+                for index in 0..<pixelCount {
+                    let offset = index * Self.channels
+                    // BGRA in memory, RGB planar out.
+                    output[index] = (Float(input[offset + 2]) - mean) * inverseScale
+                    output[pixelCount + index] = (Float(input[offset + 1]) - mean) * inverseScale
+                    output[2 * pixelCount + index] = (Float(input[offset]) - mean) * inverseScale
+                }
+            }
+        }
+        return Tensor(shape: [1, 3, Int64(height), Int64(width)], data: data)
+    }
+
+    /// Builds an image from a planar CHW RGB tensor scaled to 0...255.
+    public static func fromBlob(_ tensor: Tensor, width: Int, height: Int, scale: Float) -> ImageBuffer {
+        var output = ImageBuffer(width: width, height: height)
+        let pixelCount = width * height
+        output.pixels.withUnsafeMutableBufferPointer { destination in
+            tensor.data.withUnsafeBufferPointer { source in
+                for index in 0..<pixelCount {
+                    let offset = index * Self.channels
+                    let r = source[index] * scale
+                    let g = source[pixelCount + index] * scale
+                    let b = source[2 * pixelCount + index] * scale
+                    destination[offset] = UInt8(clamping: Int(b.rounded()))
+                    destination[offset + 1] = UInt8(clamping: Int(g.rounded()))
+                    destination[offset + 2] = UInt8(clamping: Int(r.rounded()))
+                    destination[offset + 3] = 255
+                }
+            }
+        }
+        return output
+    }
+}
+
+public extension ImageBuffer {
+    init?(cgImage: CGImage) {
+        let width = cgImage.width, height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * Self.channels)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let context = pixels.withUnsafeMutableBytes({ raw in
+            CGContext(data: raw.baseAddress, width: width, height: height,
+                      bitsPerComponent: 8, bytesPerRow: width * Self.channels,
+                      space: colorSpace, bitmapInfo: info)
+        }) else { return nil }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        self.init(width: width, height: height, pixels: pixels)
+    }
+
+    func makeCGImage() -> CGImage? {
+        var pixels = self.pixels
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        return pixels.withUnsafeMutableBytes { raw -> CGImage? in
+            guard let context = CGContext(
+                data: raw.baseAddress, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * Self.channels,
+                space: colorSpace, bitmapInfo: info) else { return nil }
+            return context.makeImage()
+        }
+    }
+}

@@ -1,0 +1,161 @@
+import Foundation
+import CoreGraphics
+import Combine
+import FaceSwapKit
+
+/// Pipeline plus the flags the capture queue needs, kept off the main actor.
+///
+/// The camera delivers 30 frames a second while a swap takes about 100ms, so
+/// most frames must be discarded. The discard decision has to happen on the
+/// capture queue before the pixel buffer is copied: converting a 3.7MB frame
+/// and hopping it to the main actor only to drop it there wastes most of the
+/// budget, which is what limited an earlier version to 3.6 fps.
+private final class EngineState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var busy = false
+
+    var pipeline: FaceSwapPipeline?
+    private var _swapEnabled = true
+    private var _sourceLoaded = false
+    private var _allFaces = false
+
+    /// Claims the pipeline for one frame. False means a frame is still running.
+    func beginFrame() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if busy { return false }
+        busy = true
+        return true
+    }
+
+    func endFrame() {
+        lock.lock(); busy = false; lock.unlock()
+    }
+
+    var settings: (swap: Bool, allFaces: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        return (_swapEnabled && _sourceLoaded, _allFaces)
+    }
+
+    func update(swapEnabled: Bool? = nil, sourceLoaded: Bool? = nil, allFaces: Bool? = nil) {
+        lock.lock(); defer { lock.unlock() }
+        if let swapEnabled { _swapEnabled = swapEnabled }
+        if let sourceLoaded { _sourceLoaded = sourceLoaded }
+        if let allFaces { _allFaces = allFaces }
+    }
+}
+
+@MainActor
+final class SwapEngine: ObservableObject {
+    @Published var previewImage: CGImage?
+    @Published var status: String = "Loading models…"
+    @Published var framesPerSecond: Double = 0
+    @Published var sourceLoaded = false
+
+    @Published var swapEnabled = true {
+        didSet { state.update(swapEnabled: swapEnabled) }
+    }
+    @Published var allFaces = false {
+        didSet { state.update(allFaces: allFaces) }
+    }
+
+    /// Set YR_TRACE=1 to print a per-stage breakdown to stderr. Set
+    /// YR_SOURCE=<path> to preload a source face without using the panel.
+    private nonisolated static let tracing = ProcessInfo.processInfo.environment["YR_TRACE"] == "1"
+    private nonisolated let state = EngineState()
+    private nonisolated let work = DispatchQueue(label: "swap.pipeline", qos: .userInitiated)
+    private var recentFrameTimes: [Double] = []
+
+    func loadModels(from directory: URL) {
+        work.async { [state] in
+            do {
+                state.pipeline = try FaceSwapPipeline(modelsDirectory: directory)
+                Task { @MainActor in self.status = "Models ready. Choose a source face." }
+            } catch {
+                Task { @MainActor in self.status = "Model load failed: \(error)" }
+            }
+        }
+    }
+
+    func setSource(url: URL) {
+        work.async { [state] in
+            guard let pipeline = state.pipeline else {
+                Task { @MainActor in self.status = "Models are still loading." }
+                return
+            }
+            guard let image = ImageIOHelper.load(url) else {
+                Task { @MainActor in self.status = "Could not read \(url.lastPathComponent)" }
+                return
+            }
+            do {
+                let found = try pipeline.setSource(image)
+                state.update(sourceLoaded: found)
+                Task { @MainActor in
+                    self.sourceLoaded = found
+                    self.status = found
+                        ? "Source: \(url.lastPathComponent)"
+                        : "No face found in \(url.lastPathComponent)"
+                }
+            } catch {
+                Task { @MainActor in self.status = "Source failed: \(error)" }
+            }
+        }
+    }
+
+    /// Called from the capture queue before any pixel copying happens.
+    nonisolated func beginFrameIfIdle() -> Bool { state.beginFrame() }
+
+    /// Called from the capture queue with a claimed frame.
+    nonisolated func process(frame: ImageBuffer) {
+        let (shouldSwap, everyFace) = state.settings
+        let started = Date()
+
+        work.async { [state] in
+            var output = frame
+            var timings = FaceSwapPipeline.Timings()
+            var failure: String?
+
+            if shouldSwap, let pipeline = state.pipeline {
+                do {
+                    output = try pipeline.process(frame, allFaces: everyFace)
+                    timings = pipeline.lastTimings
+                } catch {
+                    failure = "Frame failed: \(error)"
+                }
+            }
+            let renderStart = Date()
+            let image = output.makeCGImage()
+            let renderMs = Date().timeIntervalSince(renderStart) * 1000
+            let elapsed = Date().timeIntervalSince(started) * 1000
+            state.endFrame()
+
+            if Self.tracing {
+                FileHandle.standardError.write(String(
+                    format: "trace detect %6.1f swap %6.1f blend %6.1f cgimage %5.1f | pipeline %6.1f total %6.1f (%.1f fps)\n",
+                    timings.detectMilliseconds, timings.swapMilliseconds,
+                    timings.compositeMilliseconds, renderMs,
+                    timings.totalMilliseconds, elapsed, 1000 / max(elapsed, 0.001)
+                ).data(using: .utf8)!)
+            }
+
+            Task { @MainActor in
+                self.previewImage = image
+                self.recordFrame(milliseconds: elapsed)
+                if let failure {
+                    self.status = failure
+                } else if shouldSwap, timings.totalMilliseconds > 0 {
+                    self.status = String(
+                        format: "detect %.0f ms · swap %.0f ms · blend %.0f ms",
+                        timings.detectMilliseconds, timings.swapMilliseconds,
+                        timings.compositeMilliseconds)
+                }
+            }
+        }
+    }
+
+    private func recordFrame(milliseconds: Double) {
+        recentFrameTimes.append(milliseconds)
+        if recentFrameTimes.count > 20 { recentFrameTimes.removeFirst() }
+        let mean = recentFrameTimes.reduce(0, +) / Double(recentFrameTimes.count)
+        framesPerSecond = mean > 0 ? 1000 / mean : 0
+    }
+}

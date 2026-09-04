@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Yirong</string>
+    <key>CFBundleDisplayName</key>
+    <string>Deep Live Cam</string>
+    <key>CFBundleIdentifier</key>
+    <string>sh.hoss.yirong</string>
+    <key>CFBundleExecutable</key>
+    <string>Yirong</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>Deep Live Cam reads your camera to swap the face in the live preview.</string>
+</dict>
+</plist>

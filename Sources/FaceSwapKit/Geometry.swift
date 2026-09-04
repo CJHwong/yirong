@@ -78,6 +78,27 @@ public struct Affine {
     }
 }
 
+/// Builds the alignment template for a given crop size, following
+/// insightface's estimate_norm.
+///
+/// The 128 case is not a simple rescale of the 112 one. insightface branches on
+/// which size divides the crop: 128 takes ratio 1.0 with an 8px horizontal
+/// shift, not the 128/112 scale the arithmetic suggests. inswapper was trained
+/// on crops built this way, so getting it wrong frames every face too large and
+/// off-centre.
+public func alignmentTemplate(cropSize: Int) -> [SIMD2<Float>] {
+    let ratio: Float
+    let offsetX: Float
+    if cropSize % 112 == 0 {
+        ratio = Float(cropSize) / 112.0
+        offsetX = 0
+    } else {
+        ratio = Float(cropSize) / 128.0
+        offsetX = 8.0 * ratio
+    }
+    return arcFaceTemplate.map { SIMD2($0.x * ratio + offsetX, $0.y * ratio) }
+}
+
 /// ArcFace's canonical five-point template, defined for a 112x112 crop.
 /// inswapper was trained on crops produced by this template, so the numbers are
 /// not adjustable: changing them degrades the swap.

@@ -1,0 +1,51 @@
+import Foundation
+import FaceSwapKit
+
+// Runs the full pipeline on still images so its output can be diffed against
+// the reference implementation before the camera is involved.
+let arguments = CommandLine.arguments
+guard arguments.count >= 4 else {
+    print("usage: swapimage <source.jpg> <target.jpg> <output.png> [--all-faces]")
+    exit(2)
+}
+let allFaces = arguments.contains("--all-faces")
+
+let root = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+do {
+    guard let sourceImage = ImageIOHelper.load(URL(fileURLWithPath: arguments[1])) else {
+        throw OnnxError.runtime("cannot read source image \(arguments[1])")
+    }
+    guard let targetImage = ImageIOHelper.load(URL(fileURLWithPath: arguments[2])) else {
+        throw OnnxError.runtime("cannot read target image \(arguments[2])")
+    }
+
+    let pipeline = try FaceSwapPipeline(modelsDirectory: root.appendingPathComponent("Models"))
+
+    let sourceFaces = try pipeline.detector.detect(in: sourceImage)
+    let targetFaces = try pipeline.detector.detect(in: targetImage)
+    print("source: \(sourceFaces.count) face(s), target: \(targetFaces.count) face(s)")
+    for face in targetFaces.sorted(by: { $0.box.x0 < $1.box.x0 }) {
+        print(String(format: "  box [%6.1f %6.1f %6.1f %6.1f] score %.3f",
+                     face.box.x0, face.box.y0, face.box.x1, face.box.y1, face.score))
+    }
+
+    guard try pipeline.setSource(sourceImage) else {
+        throw OnnxError.runtime("no face found in source image")
+    }
+
+    let output = try pipeline.process(targetImage, allFaces: allFaces)
+    let timings = pipeline.lastTimings
+    print(String(format: "detect %6.1f ms | swap %6.1f ms | composite %6.1f ms | total %6.1f ms",
+                 timings.detectMilliseconds, timings.swapMilliseconds,
+                 timings.compositeMilliseconds, timings.totalMilliseconds))
+
+    guard ImageIOHelper.save(output, to: URL(fileURLWithPath: arguments[3])) else {
+        throw OnnxError.runtime("cannot write \(arguments[3])")
+    }
+    print("wrote \(arguments[3])")
+} catch {
+    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
+    exit(1)
+}

@@ -9,3 +9,4 @@ Vendor/onnxruntime/
 
 # Models are large and separately licensed
 Models/*.onnx
+build/
