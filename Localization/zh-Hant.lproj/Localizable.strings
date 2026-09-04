@@ -89,3 +89,6 @@
 "gallery.cannotSavePhoto" = "無法儲存照片。";
 "gallery.photoNoFace" = "照片裡找不到臉孔，未保留。";
 "Counts down from three, then adds the camera frame to the gallery (⌘⇧P)" = "倒數三秒後，把相機畫面加入臉孔庫（⌘⇧P）";
+"Add Face" = "加入臉孔";
+"Add a face from a photo on disk (⌘O)" = "從檔案加入臉孔（⌘O）";
+"Take a face with the camera, after counting down from three (⌘⇧P)" = "倒數三秒後用相機拍一張臉孔（⌘⇧P）";

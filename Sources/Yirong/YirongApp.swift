@@ -9,7 +9,7 @@ struct YirongApp: App {
         .commands {
             // Replaces the default New Item entry, which this app has no use for.
             CommandGroup(replacing: .newItem) {
-                Button("Choose Source Face…") {
+                Button("Add Face…") {
                     NotificationCenter.default.post(name: .chooseSourceFace, object: nil)
                 }
                 .keyboardShortcut("o", modifiers: .command)

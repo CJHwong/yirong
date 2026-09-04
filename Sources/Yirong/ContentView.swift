@@ -152,15 +152,15 @@ struct ContentView: View {
         // it is picked once rather than adjusted.
         ToolbarItemGroup {
             Button(action: chooseSource) {
-                Label("Source Face", systemImage: "person.crop.square")
+                Label("Add Face", systemImage: "photo.badge.plus")
             }
-            .help("Choose the face to wear (\u{2318}O)")
+            .help("Add a face from a photo on disk (\u{2318}O)")
 
             Button(action: takePhoto) {
                 Label("Take Photo", systemImage: "camera")
             }
             .disabled(engine.previewImage == nil || countdown != nil)
-            .help("Counts down from three, then adds the camera frame to the gallery (\u{2318}\u{21E7}P)")
+            .help("Take a face with the camera, after counting down from three (\u{2318}\u{21E7}P)")
 
             Toggle(isOn: $engine.swapEnabled) {
                 Label(engine.swapEnabled ? "Swapping" : "Swap Off",
@@ -202,11 +202,6 @@ struct ContentView: View {
                     }
                 }
                 .padding(.vertical, 2)
-                HStack {
-                    Button("Add Face…", action: chooseSource)
-                    Button(countdown == nil ? "Take Photo" : "…", action: takePhoto)
-                        .disabled(engine.previewImage == nil || countdown != nil)
-                }
                 if let problem = gallery.lastError {
                     Text(problem)
                         .font(.caption)

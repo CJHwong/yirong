@@ -89,3 +89,6 @@
 "gallery.cannotSavePhoto" = "Could not save the photo.";
 "gallery.photoNoFace" = "No face found in that photo, so it was not kept.";
 "Counts down from three, then adds the camera frame to the gallery (⌘⇧P)" = "Counts down from three, then adds the camera frame to the gallery (⌘⇧P)";
+"Add Face" = "Add Face";
+"Add a face from a photo on disk (⌘O)" = "Add a face from a photo on disk (⌘O)";
+"Take a face with the camera, after counting down from three (⌘⇧P)" = "Take a face with the camera, after counting down from three (⌘⇧P)";
