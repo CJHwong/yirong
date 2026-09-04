@@ -45,6 +45,12 @@ let package = Package(
             linkerSettings: ortLinker
         ),
         .executableTarget(
+            name: "modelbench",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/modelbench",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
             name: "pipebench",
             dependencies: ["FaceSwapKit"],
             path: "Sources/pipebench",

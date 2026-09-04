@@ -77,10 +77,14 @@ public final class FaceSwapper {
             self.embeddingMap = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
             self.converter = nil
 
-        case .converterModel(let fileName):
+        default:
             self.embeddingMap = nil
-            self.converter = try OnnxModel(
-                path: modelsDirectory.appendingPathComponent(fileName).path)
+            if let fileName = spec.conversion.converterFileName {
+                self.converter = try OnnxModel(
+                    path: modelsDirectory.appendingPathComponent(fileName).path)
+            } else {
+                self.converter = nil
+            }
         }
     }
 
@@ -101,12 +105,21 @@ public final class FaceSwapper {
             }
             return l2Normalised(projected)
 
-        case .converterModel:
+        case .rawEmbedding:
+            return raw
+
+        case .normalisedEmbedding:
+            return l2Normalised(raw)
+
+        case .converterNormalised, .converterRaw:
             guard let converter, let inputName = converter.inputNames.first else { return raw }
             let outputs = try converter.run([inputName: Tensor(shape: [1, 512], data: raw)])
             guard let converted = outputs[converter.outputNames[0]] else {
                 throw OnnxError.runtime("embedding converter produced no output")
             }
+            // ghost consumes the converter output as-is; simswap and hififace
+            // normalise it first.
+            if case .converterRaw = spec.conversion { return converted.data }
             return l2Normalised(converted.data)
         }
     }
