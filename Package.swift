@@ -18,11 +18,19 @@ let ortLinker: [LinkerSetting] = [
 let package = Package(
     name: "Yirong",
     platforms: [.macOS(.v14)],
+    dependencies: [
+        // Used to pin dynamic input shapes in downloaded models. A partial ONNX
+        // schema is enough: unknown fields round-trip untouched.
+        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.28.0"),
+    ],
     targets: [
         .systemLibrary(name: "COnnxRuntime", path: "Sources/COnnxRuntime"),
         .target(
             name: "FaceSwapKit",
-            dependencies: ["COnnxRuntime"],
+            dependencies: [
+                "COnnxRuntime",
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ],
             path: "Sources/FaceSwapKit",
             linkerSettings: ortLinker
         ),
@@ -72,6 +80,12 @@ let package = Package(
             name: "swapimage",
             dependencies: ["FaceSwapKit"],
             path: "Sources/swapimage",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
+            name: "pinmodel",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/pinmodel",
             linkerSettings: ortLinker
         ),
         .executableTarget(

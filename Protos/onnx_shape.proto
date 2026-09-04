@@ -1,0 +1,53 @@
+syntax = "proto3";
+package onnx;
+
+// A deliberately partial view of the ONNX schema: only the path from the model
+// down to a graph input's dimensions, which is all that needs editing to pin a
+// dynamic shape.
+//
+// Everything else in the file, including every weight, arrives as unknown
+// fields and is written back untouched. SwiftProtobuf preserves those, so a
+// model can be decoded, one integer changed, and re-encoded without disturbing
+// the rest.
+
+message TensorShapeProto {
+  message Dimension {
+    oneof value {
+      int64 dim_value = 1;
+      string dim_param = 2;
+    }
+    string denotation = 3;
+  }
+  repeated Dimension dim = 1;
+}
+
+message TypeProto {
+  message Tensor {
+    int32 elem_type = 1;
+    TensorShapeProto shape = 2;
+  }
+  oneof value {
+    Tensor tensor_type = 1;
+  }
+  string denotation = 6;
+}
+
+message ValueInfoProto {
+  string name = 1;
+  TypeProto type = 2;
+  string doc_string = 3;
+}
+
+message GraphProto {
+  // Nodes and initialisers are left out on purpose; they round-trip untouched.
+  string name = 2;
+  repeated ValueInfoProto input = 11;
+  repeated ValueInfoProto output = 12;
+  repeated ValueInfoProto value_info = 13;
+}
+
+message ModelProto {
+  int64 ir_version = 1;
+  string producer_name = 2;
+  GraphProto graph = 7;
+}
