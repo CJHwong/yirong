@@ -66,6 +66,7 @@ do {
 
     let output = try pipeline.process(targetImage, allFaces: allFaces)
     let timings = pipeline.lastTimings
+    print("faces swapped: \(timings.facesSwapped)")
     print(String(format: "detect %6.1f | swap %6.1f | composite %6.1f | enhance %6.1f | total %6.1f ms",
                  timings.detectMilliseconds, timings.swapMilliseconds,
                  timings.compositeMilliseconds, timings.enhanceMilliseconds,

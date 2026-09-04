@@ -50,6 +50,19 @@ final class SwapEngine: ObservableObject {
     @Published var status: String = "Loading models…"
     @Published var framesPerSecond: Double = 0
     @Published var lastTimings = FaceSwapPipeline.Timings()
+    /// True while the preview is showing a held frame rather than a live one.
+    @Published var holdingFrame = false
+    /// Repeats the last successfully swapped frame when detection drops out,
+    /// instead of falling through to the untouched camera image. Without it a
+    /// lost face shows the real one, which is both jarring and the opposite of
+    /// what the app is for.
+    @Published var holdOnLostFace = true
+
+    /// How long to keep repeating. Past this the live frame comes back, so a
+    /// preview cannot sit frozen forever after someone leaves the shot.
+    private let maximumHold: TimeInterval = 2.0
+    private var lastGoodImage: CGImage?
+    private var lastGoodAt: Date?
     @Published var sourceLoaded = false
 
     @Published var swapEnabled = true {
@@ -136,7 +149,15 @@ final class SwapEngine: ObservableObject {
         }
     }
 
+    /// A new source face invalidates whatever was being held.
+    private func clearHeldFrame() {
+        lastGoodImage = nil
+        lastGoodAt = nil
+        holdingFrame = false
+    }
+
     func setSource(url: URL) {
+        clearHeldFrame()
         work.async { [state] in
             guard let pipeline = state.pipeline else {
                 Task { @MainActor in self.status = "Models are still loading." }
@@ -198,7 +219,7 @@ final class SwapEngine: ObservableObject {
             }
 
             Task { @MainActor in
-                self.previewImage = image
+                self.present(image: image, swapped: timings.facesSwapped > 0, wanted: shouldSwap)
                 self.lastTimings = timings
                 self.recordFrame(milliseconds: elapsed)
                 if let failure {
@@ -211,6 +232,31 @@ final class SwapEngine: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Chooses between the frame just produced and the last good one.
+    private func present(image: CGImage?, swapped: Bool, wanted: Bool) {
+        guard let image else { return }
+
+        if swapped {
+            lastGoodImage = image
+            lastGoodAt = Date()
+            holdingFrame = false
+            previewImage = image
+            return
+        }
+
+        // Nothing was swapped. Hold only if a swap was expected at all.
+        guard wanted, holdOnLostFace,
+              let held = lastGoodImage, let since = lastGoodAt,
+              Date().timeIntervalSince(since) < maximumHold
+        else {
+            holdingFrame = false
+            previewImage = image
+            return
+        }
+        holdingFrame = true
+        previewImage = held
     }
 
     private func recordFrame(milliseconds: Double) {

@@ -69,6 +69,10 @@ public final class FaceSwapPipeline {
         public var swapMilliseconds: Double = 0
         public var compositeMilliseconds: Double = 0
         public var enhanceMilliseconds: Double = 0
+        /// How many faces were actually swapped. Zero means the frame came
+        /// through untouched, so a caller can hold the previous one rather than
+        /// flash the real face.
+        public var facesSwapped: Int = 0
         public var totalMilliseconds: Double {
             detectMilliseconds + swapMilliseconds + compositeMilliseconds + enhanceMilliseconds
         }
@@ -172,6 +176,7 @@ public final class FaceSwapPipeline {
                 }
             }
             timings.compositeMilliseconds += Date().timeIntervalSince(clock) * 1000
+            timings.facesSwapped += 1
 
             if let enhancer, let enhancerCompositor {
                 clock = Date()

@@ -57,6 +57,9 @@ do {
         compositor.paste(patch: patch, transform: transform, into: &scratch)
     }
     let fullMs = try time(iterations) { _ = try pipeline.process(frame) }
+    pipeline.detectionInterval = 3
+    let fastMs = try time(iterations) { _ = try pipeline.process(frame) }
+    pipeline.detectionInterval = 1
     pipeline.mouthMaskEnabled = true
     let mouthMs = try time(iterations) { _ = try pipeline.process(frame) }
     pipeline.mouthMaskEnabled = false
@@ -70,6 +73,8 @@ do {
     print(String(format: "  composite                      %7.2f ms", compositeMs))
     print(String(format: "  pipeline total                 %7.2f ms  -> %.1f fps", fullMs, 1000 / fullMs))
     print(String(format: "  + makeCGImage (app does this)  %7.2f ms  -> %.1f fps", fullMs + cgMs, 1000 / (fullMs + cgMs)))
+    print(String(format: "  fast detect (1 in 3)           %7.2f ms  -> %.1f fps  (saves %.1f ms)",
+                 fastMs, 1000 / fastMs, fullMs - fastMs))
     print(String(format: "  with mouth mask                %7.2f ms  -> %.1f fps  (costs %.1f ms)",
                  mouthMs, 1000 / mouthMs, mouthMs - fullMs))
 } catch {

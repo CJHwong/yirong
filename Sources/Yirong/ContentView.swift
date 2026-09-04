@@ -46,6 +46,18 @@ struct ContentView: View {
                 Image(decorative: image, scale: 1, orientation: .up)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
+                    .overlay(alignment: .top) {
+                        if engine.holdingFrame {
+                            Label("Face lost - holding last frame", systemImage: "pause.circle")
+                                .font(.caption)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(.top, 10)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.15), value: engine.holdingFrame)
             } else {
                 ContentUnavailableView {
                     Label(cameraError == nil ? "Waiting for Camera" : "Camera Unavailable",
@@ -130,6 +142,8 @@ struct ContentView: View {
 
             Section("Face") {
                 Toggle("Swap every face", isOn: $engine.allFaces)
+                Toggle("Hold frame when face is lost", isOn: $engine.holdOnLostFace)
+                    .help("Repeats the last swapped frame for up to 2 seconds instead of showing the real face.")
                 Toggle("Keep original mouth", isOn: $engine.mouthMask)
                     .help("Preserves the real mouth so speech looks right. Costs about 7 ms a frame.")
                 if engine.mouthMask {
@@ -150,8 +164,8 @@ struct ContentView: View {
                     Text("\(engine.framesPerSecond, format: .number.precision(.fractionLength(1))) fps")
                         .font(.system(.body, design: .monospaced))
                 }
-                Toggle("Fast detect", isOn: $engine.fastDetect)
-                    .help("Detects on one frame in three. Faster, but the swap trails quick movement.")
+                Toggle("Detect every 3rd frame", isOn: $engine.fastDetect)
+                    .help("Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement.")
                 LabeledContent("Detect", value: milliseconds(engine.lastTimings.detectMilliseconds))
                 LabeledContent("Swap", value: milliseconds(engine.lastTimings.swapMilliseconds))
                 LabeledContent("Blend", value: milliseconds(engine.lastTimings.compositeMilliseconds))
