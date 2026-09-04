@@ -5,12 +5,12 @@ import FaceSwapKit
 
 struct ContentView: View {
     @StateObject private var engine = SwapEngine()
+    @StateObject private var gallery = FaceGallery()
     @State private var camera = CameraController()
     @State private var devices: [AVCaptureDevice] = []
     @State private var selectedDeviceID = ""
     @State private var cameraError: String?
     @State private var showInspector = true
-    @State private var sourceName: String?
 
     var body: some View {
         preview
@@ -114,14 +114,14 @@ struct ContentView: View {
                 .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
             }
 
-            Section("Source") {
-                LabeledContent("Face") {
-                    Text(sourceName ?? "None")
-                        .foregroundStyle(sourceName == nil ? .secondary : .primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+            Section("Faces") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 8)], spacing: 8) {
+                    ForEach(gallery.faces) { face in
+                        faceTile(face)
+                    }
                 }
-                Button("Choose Face…", action: chooseSource)
+                .padding(.vertical, 2)
+                Button("Add Face…", action: chooseSource)
             }
 
             Section("Model") {
@@ -189,6 +189,37 @@ struct ContentView: View {
         .formStyle(.grouped)
     }
 
+    /// One thumbnail. The selected face carries an accent border, and the
+    /// bundled one cannot be deleted, since the gallery seeds it again anyway.
+    private func faceTile(_ face: FaceGallery.Face) -> some View {
+        Button {
+            gallery.select(face.id)
+            engine.setSource(url: face.url)
+        } label: {
+            Group {
+                if let thumbnail = face.thumbnail {
+                    Image(nsImage: thumbnail).resizable()
+                } else {
+                    Image(systemName: "person.crop.square").resizable().scaledToFit().padding(12)
+                }
+            }
+            .frame(width: 62, height: 62)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay {
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(gallery.selectedID == face.id ? Color.accentColor : Color.secondary.opacity(0.25),
+                                  lineWidth: gallery.selectedID == face.id ? 2.5 : 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(face.name)
+        .contextMenu {
+            if face.id != "Default.jpg" {
+                Button("Remove", role: .destructive) { gallery.remove(face) }
+            }
+        }
+    }
+
     private func milliseconds(_ value: Double) -> String {
         value > 0 ? String(format: "%.0f ms", value) : "–"
     }
@@ -201,15 +232,12 @@ struct ContentView: View {
            SwapModelSpec.all.contains(where: { $0.id == model }) {
             engine.modelID = model
         }
-        // A bundled face means the preview does something the moment it starts,
-        // rather than showing an untouched camera until one is chosen.
+        // The gallery always holds at least the bundled face, so the preview
+        // does something the moment it starts.
         if let preset = ProcessInfo.processInfo.environment["YR_SOURCE"] {
-            let url = URL(fileURLWithPath: preset)
-            sourceName = url.lastPathComponent
-            engine.setSource(url: url)
-        } else if let bundled = Bundle.main.url(forResource: "DefaultSource", withExtension: "jpg") {
-            sourceName = String(localized: "source.default")
-            engine.setSource(url: bundled)
+            engine.setSource(url: URL(fileURLWithPath: preset))
+        } else if let face = gallery.selected {
+            engine.setSource(url: face.url)
         }
 
         // Both run on the capture queue: the guard keeps discarded frames from
@@ -248,12 +276,14 @@ struct ContentView: View {
     private func chooseSource() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose a photo of the face to wear"
-        panel.prompt = "Choose"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        sourceName = url.lastPathComponent
-        engine.setSource(url: url)
+        panel.message = String(localized: "panel.addFace")
+        panel.prompt = String(localized: "panel.add")
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        // Copied into the gallery, so a face survives its original being moved.
+        for url in panel.urls {
+            if let added = gallery.add(from: url) { engine.setSource(url: added.url) }
+        }
     }
 }
 

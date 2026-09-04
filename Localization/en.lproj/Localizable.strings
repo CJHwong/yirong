@@ -72,3 +72,9 @@
 
 /* Source */
 "source.default" = "Default face";
+
+"Faces" = "Faces";
+"Add Face…" = "Add Face…";
+"Remove" = "Remove";
+"panel.addFace" = "Choose one or more photos to add";
+"panel.add" = "Add";

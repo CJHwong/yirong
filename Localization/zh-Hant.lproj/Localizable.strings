@@ -72,3 +72,9 @@
 
 /* Source */
 "source.default" = "預設臉孔";
+
+"Faces" = "臉孔";
+"Add Face…" = "加入臉孔…";
+"Remove" = "移除";
+"panel.addFace" = "選擇一張或多張照片加入";
+"panel.add" = "加入";
