@@ -57,6 +57,14 @@ final class SwapEngine: ObservableObject {
     /// lost face shows the real one, which is both jarring and the opposite of
     /// what the app is for.
     @Published var holdOnLostFace = true
+    /// Stops swapping a face turned too far or partly covered, rather than
+    /// producing a twisted result. Pairs with holdOnLostFace.
+    @Published var skipPoorFaces = true {
+        didSet {
+            let enabled = skipPoorFaces
+            work.async { [state] in state.pipeline?.skipsPoorFaces = enabled }
+        }
+    }
 
     /// How long to keep repeating. Past this the live frame comes back, so a
     /// preview cannot sit frozen forever after someone leaves the shot.

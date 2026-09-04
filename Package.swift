@@ -45,6 +45,12 @@ let package = Package(
             linkerSettings: ortLinker
         ),
         .executableTarget(
+            name: "qualityprobe",
+            dependencies: ["FaceSwapKit"],
+            path: "Sources/qualityprobe",
+            linkerSettings: ortLinker
+        ),
+        .executableTarget(
             name: "modelbench",
             dependencies: ["FaceSwapKit"],
             path: "Sources/modelbench",

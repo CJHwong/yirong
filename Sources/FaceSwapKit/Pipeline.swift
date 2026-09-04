@@ -38,6 +38,11 @@ public final class FaceSwapPipeline {
     /// defaults to 80%, since full strength tends to look plastic.
     public var enhancerBlend: Float = 0.8
     private let tracker = FaceTracker()
+    private var qualityGate = QualityGate()
+
+    /// Skips the swap when the face is turned too far or partly covered, so the
+    /// caller can hold a good frame instead of showing a twisted one.
+    public var skipsPoorFaces = true
 
     private var sourceEmbedding: [Float]?
     private var frameIndex = 0
@@ -73,6 +78,8 @@ public final class FaceSwapPipeline {
         /// through untouched, so a caller can hold the previous one rather than
         /// flash the real face.
         public var facesSwapped: Int = 0
+        /// Smoothed quality of the chosen face, 1 good and 0 unusable.
+        public var faceQuality: Float = 1
         public var totalMilliseconds: Double {
             detectMilliseconds + swapMilliseconds + compositeMilliseconds + enhanceMilliseconds
         }
@@ -153,6 +160,18 @@ public final class FaceSwapPipeline {
         }
 
         let targets = allFaces ? faces : [faces.max(by: { $0.box.area < $1.box.area })!]
+
+        // Judged on the primary face; with several faces the largest governs.
+        if let primary = targets.first {
+            let quality = FaceQuality.measure(
+                face: primary, template: swapper.spec.template, cropSize: swapper.cropSize)
+            let usable = qualityGate.accept(quality.confidence)
+            timings.faceQuality = qualityGate.smoothedScore
+            if skipsPoorFaces && !usable {
+                lastTimings = timings
+                return frame
+            }
+        }
         var output = frame
         let untouched = frame
         for target in targets {

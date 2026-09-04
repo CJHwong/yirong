@@ -48,7 +48,10 @@ struct ContentView: View {
                     .aspectRatio(contentMode: .fit)
                     .overlay(alignment: .top) {
                         if engine.holdingFrame {
-                            Label("Face lost - holding last frame", systemImage: "pause.circle")
+                            Label(engine.lastTimings.faceQuality < 0.3
+                                  ? "Poor angle - holding last frame"
+                                  : "Face lost - holding last frame",
+                                  systemImage: "pause.circle")
                                 .font(.caption)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
@@ -142,6 +145,8 @@ struct ContentView: View {
 
             Section("Face") {
                 Toggle("Swap every face", isOn: $engine.allFaces)
+                Toggle("Skip poor angles", isOn: $engine.skipPoorFaces)
+                    .help("Stops swapping when the face is turned too far or partly covered, instead of producing a twisted result.")
                 Toggle("Hold frame when face is lost", isOn: $engine.holdOnLostFace)
                     .help("Repeats the last swapped frame for up to 2 seconds instead of showing the real face.")
                 Toggle("Keep original mouth", isOn: $engine.mouthMask)
@@ -169,6 +174,11 @@ struct ContentView: View {
                 LabeledContent("Detect", value: milliseconds(engine.lastTimings.detectMilliseconds))
                 LabeledContent("Swap", value: milliseconds(engine.lastTimings.swapMilliseconds))
                 LabeledContent("Blend", value: milliseconds(engine.lastTimings.compositeMilliseconds))
+                LabeledContent("Face quality") {
+                    Text("\(engine.lastTimings.faceQuality, format: .number.precision(.fractionLength(2)))")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(engine.lastTimings.faceQuality < 0.3 ? Color.orange : Color.secondary)
+                }
             }
         }
         .formStyle(.grouped)

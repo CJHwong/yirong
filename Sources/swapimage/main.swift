@@ -64,9 +64,15 @@ do {
         throw OnnxError.runtime("no face found in source image")
     }
 
-    let output = try pipeline.process(targetImage, allFaces: allFaces)
+    // Repeating the frame lets the quality gate settle, as it would live.
+    var repeats = 1
+    if let index = arguments.firstIndex(of: "--repeat"), index + 1 < arguments.count {
+        repeats = Int(arguments[index + 1]) ?? 1
+    }
+    var output = targetImage
+    for _ in 0..<repeats { output = try pipeline.process(targetImage, allFaces: allFaces) }
     let timings = pipeline.lastTimings
-    print("faces swapped: \(timings.facesSwapped)")
+    print(String(format: "faces swapped: %d   quality %.3f", timings.facesSwapped, timings.faceQuality))
     print(String(format: "detect %6.1f | swap %6.1f | composite %6.1f | enhance %6.1f | total %6.1f ms",
                  timings.detectMilliseconds, timings.swapMilliseconds,
                  timings.compositeMilliseconds, timings.enhanceMilliseconds,
