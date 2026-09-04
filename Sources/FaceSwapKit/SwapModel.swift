@@ -169,7 +169,34 @@ public struct SwapModelSpec: Identifiable, Hashable {
     ///
     /// The picker carries the useful span: cheapest, best balance, best
     /// identity per millisecond, and best identity outright.
+    /// Everything that works, ordered by measured cost. The app disables any
+    /// whose file is not installed rather than hiding it, so the choice is
+    /// visible even when the download is missing.
     public static var all: [SwapModelSpec] = [
-        simswap256, ghost(1), hyperswap("a"), inswapper128,
+        simswap256,          //  38.2ms  0.807
+        ghost(1),            //  47.5ms  0.858  Apache-2.0
+        hyperswap("a"),      //  51.7ms  0.876
+        hyperswap("c"),      //  52.3ms  0.842
+        hyperswap("b"),      //  52.5ms  0.835
+        hififace256,         //  64.4ms  0.753
+        inswapper128,        //  66.1ms  0.928  strongest identity
+        ghost(2),            //  67.2ms  0.859
+        ghost(3),            //  90.0ms  0.856
+        simswap512,          //  93.1ms  0.756
+        alphaface256,        // 473.7ms  0.886  accurate but very slow
     ]
+
+    /// True when every file this model needs is present.
+    public func isInstalled(in directory: URL) -> Bool {
+        var required = [fileName]
+        switch conversion {
+        case .embeddingMap(let name), .converterNormalised(let name), .converterRaw(let name):
+            required.append(name)
+        case .rawEmbedding, .normalisedEmbedding:
+            break
+        }
+        return required.allSatisfy {
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }
+    }
 }

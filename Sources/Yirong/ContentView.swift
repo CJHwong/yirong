@@ -115,7 +115,10 @@ struct ContentView: View {
             Section("Model") {
                 Picker("Swapper", selection: $engine.modelID) {
                     ForEach(SwapModelSpec.all) { spec in
-                        Text(spec.displayName).tag(spec.id)
+                        Text(spec.isInstalled(in: ModelLocator.directory)
+                             ? spec.displayName
+                             : "\(spec.displayName) (not installed)")
+                            .tag(spec.id)
                     }
                 }
                 if let note = SwapModelSpec.all.first(where: { $0.id == engine.modelID })?.licenceNote {
@@ -224,13 +227,26 @@ extension Notification.Name {
     static let chooseSourceFace = Notification.Name("chooseSourceFace")
 }
 
-/// Models live in the bundle when packaged and in the source tree during
-/// development, so both are checked.
+/// Finds the models.
+///
+/// The full set runs to several gigabytes, so they are not copied into the app.
+/// Application Support is checked first: Scripts/make-app.sh points it at the
+/// working tree, and a distributed build can hold real files there instead.
 enum ModelLocator {
+    static let applicationSupport = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Yirong/Models")
+
     static var directory: URL {
-        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("Models"),
-           FileManager.default.fileExists(atPath: bundled.appendingPathComponent("emap.bin").path) {
-            return bundled
+        if let override = ProcessInfo.processInfo.environment["YR_MODELS"] {
+            return URL(fileURLWithPath: override)
+        }
+        for candidate in [applicationSupport, Bundle.main.resourceURL?.appendingPathComponent("Models")] {
+            guard let candidate else { continue }
+            if FileManager.default.fileExists(
+                atPath: candidate.appendingPathComponent("emap.bin").path) {
+                return candidate
+            }
         }
         return URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
