@@ -22,6 +22,7 @@ struct ContentView: View {
             .navigationTitle("易容 Yirong")
             .navigationSubtitle(subtitle)
             .frame(minWidth: 760, minHeight: 520)
+            .frame(idealWidth: 1180, idealHeight: 760)
             .onAppear(perform: start)
             .onReceive(NotificationCenter.default.publisher(for: .chooseSourceFace)) { _ in
                 chooseSource()
@@ -41,11 +42,14 @@ struct ContentView: View {
 
     private var preview: some View {
         ZStack {
-            Rectangle().fill(.black)
+            // Matching the window's background rather than pure black keeps the
+            // letterbox from reading as a fault when the aspects differ.
+            Rectangle().fill(Color(nsColor: .windowBackgroundColor))
             if let image = engine.previewImage {
                 Image(decorative: image, scale: 1, orientation: .up)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
+                    .scaleEffect(x: engine.mirrorPreview ? -1 : 1, y: 1)
                     .overlay(alignment: .top) {
                         if engine.holdingFrame {
                             Label(engine.holdReason, systemImage: "pause.circle")
@@ -106,6 +110,8 @@ struct ContentView: View {
     private var settings: some View {
         Form {
             Section("Camera") {
+                Toggle("Mirror preview", isOn: $engine.mirrorPreview)
+                    .help("Shows the preview the way a mirror would. Exports keep the camera's own orientation.")
                 Picker("Device", selection: $selectedDeviceID) {
                     ForEach(devices, id: \.uniqueID) { device in
                         Text(device.localizedName).tag(device.uniqueID)
@@ -263,14 +269,18 @@ struct ContentView: View {
                     cameraError = String(localized: "status.noCamera")
                     return
                 }
-                selectedDeviceID = first.uniqueID
-                startCapture(deviceID: first.uniqueID)
+                // Reuse last time's camera when it is still attached.
+                let remembered = UserDefaults.standard.string(forKey: "SelectedCameraID")
+                let chosen = devices.first { $0.uniqueID == remembered } ?? first
+                selectedDeviceID = chosen.uniqueID
+                startCapture(deviceID: chosen.uniqueID)
             }
         }
     }
 
     private func startCapture(deviceID: String) {
         guard let device = devices.first(where: { $0.uniqueID == deviceID }) else { return }
+        UserDefaults.standard.set(deviceID, forKey: "SelectedCameraID")
         do {
             cameraError = nil
             try camera.start(device: device)

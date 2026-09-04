@@ -78,3 +78,5 @@
 "panel.add" = "加入";
 "gallery.notAnImage" = "無法將 %@ 讀成圖片。";
 "gallery.noFace" = "%@ 裡找不到臉孔，未加入。";
+"Mirror preview" = "鏡像預覽";
+"Shows the preview the way a mirror would. Exports keep the camera's own orientation." = "像照鏡子一樣顯示預覽。匯出時維持相機原本的方向。";

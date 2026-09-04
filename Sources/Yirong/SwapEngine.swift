@@ -55,6 +55,13 @@ final class SwapEngine: ObservableObject {
     /// The occluder finishes loading after the preview has started.
     @Published var occluderReady = false
 
+    /// Webcam previews are normally mirrored, so what you see moves the way you
+    /// do. Applied only to the displayed image: the pipeline and any export
+    /// keep the camera's own orientation.
+    @Published var mirrorPreview = true {
+        didSet { UserDefaults.standard.set(mirrorPreview, forKey: "MirrorPreview") }
+    }
+
     /// Shown while a frame is held. One message whatever the cause: which
     /// heuristic stopped the swap is of no use to whoever is looking at it.
     var holdReason: String { String(localized: "hold.lost") }
@@ -141,6 +148,12 @@ final class SwapEngine: ObservableObject {
     /// Set YR_TRACE=1 to print a per-stage breakdown to stderr. Set
     /// YR_SOURCE=<path> to preload a source face without using the panel.
     private nonisolated static let tracing = ProcessInfo.processInfo.environment["YR_TRACE"] == "1"
+    init() {
+        if UserDefaults.standard.object(forKey: "MirrorPreview") != nil {
+            mirrorPreview = UserDefaults.standard.bool(forKey: "MirrorPreview")
+        }
+    }
+
     private nonisolated let state = EngineState()
     private nonisolated let work = DispatchQueue(label: "swap.pipeline", qos: .userInitiated)
     /// Separate from `work` so compiling the optional models does not sit in

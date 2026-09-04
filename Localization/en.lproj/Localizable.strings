@@ -78,3 +78,5 @@
 "panel.add" = "Add";
 "gallery.notAnImage" = "Could not read %@ as an image.";
 "gallery.noFace" = "No face found in %@, so it was not added.";
+"Mirror preview" = "Mirror preview";
+"Shows the preview the way a mirror would. Exports keep the camera's own orientation." = "Shows the preview the way a mirror would. Exports keep the camera's own orientation.";

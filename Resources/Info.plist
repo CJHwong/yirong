@@ -6,6 +6,8 @@
     <string>Yirong</string>
     <key>CFBundleDisplayName</key>
     <string>易容 Yirong</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>sh.hoss.yirong</string>
     <key>CFBundleExecutable</key>

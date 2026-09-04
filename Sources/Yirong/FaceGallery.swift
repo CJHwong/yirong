@@ -30,8 +30,10 @@ final class FaceGallery: ObservableObject {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         seedDefaultFace()
         reload()
-        selectedID = UserDefaults.standard.string(forKey: Self.selectionKey)
-            ?? faces.first?.id
+        // A remembered face may since have been removed, in which case fall
+        // back rather than starting with nothing selected.
+        let remembered = UserDefaults.standard.string(forKey: Self.selectionKey)
+        selectedID = faces.contains { $0.id == remembered } ? remembered : faces.first?.id
     }
 
     /// The bundled face is copied in on first run, so the gallery is never empty
