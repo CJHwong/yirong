@@ -1,0 +1,71 @@
+/* Toolbar */
+"Source Face" = "來源臉孔";
+"Swapping" = "換臉中";
+"Swap Off" = "已關閉換臉";
+"Options" = "選項";
+"Choose the face to wear (⌘O)" = "選擇要套用的臉孔（⌘O）";
+"Turn face swapping on or off" = "開啟或關閉換臉";
+"Choose a source face first" = "請先選擇來源臉孔";
+"Show or hide options" = "顯示或隱藏選項";
+"Choose Source Face…" = "選擇來源臉孔…";
+
+/* Preview */
+"Waiting for Camera" = "等待相機";
+"Camera Unavailable" = "無法使用相機";
+"The preview will appear once the camera starts." = "相機啟動後就會顯示預覽。";
+
+/* Inspector sections */
+"Camera" = "相機";
+"Device" = "裝置";
+"Source" = "來源";
+"Face" = "臉孔";
+"Model" = "模型";
+"Performance" = "效能";
+
+/* Inspector controls */
+"Choose Face…" = "選擇臉孔…";
+"None" = "無";
+"Swapper" = "換臉模型";
+"Loading occluder…" = "正在載入遮擋模型…";
+"Swap every face" = "換掉畫面中每張臉";
+"Respect occlusion" = "保留遮擋物";
+"Skip unstable frames" = "跳過不穩定的畫格";
+"Hold frame when face is lost" = "找不到臉孔時凍結畫面";
+"Keep original mouth" = "保留原本的嘴形";
+"Mouth size" = "嘴部範圍";
+"Opacity" = "不透明度";
+"Sharpen" = "銳利化";
+"Frame rate" = "影格率";
+"Detect every 3rd frame" = "每三格偵測一次";
+"Detect" = "偵測";
+"Swap" = "換臉";
+"Blend" = "混合";
+"Occlusion" = "遮擋";
+"Face quality" = "臉孔品質";
+
+/* Help */
+"Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame." = "讓手或物體留在臉的前面，不會被換臉蓋掉。每格約多花 28 毫秒。";
+"Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face." = "臉轉得太側，或形狀突然改變到換臉會跑掉時，凍結畫面，避免露出真實的臉。";
+"Repeats the last swapped frame for up to 2 seconds instead of showing the real face." = "最多重複前一格換好的畫面 2 秒，不直接顯示真實的臉。";
+"Preserves the real mouth so speech looks right. Costs about 7 ms a frame." = "保留真實的嘴部，說話時看起來才自然。每格約多花 7 毫秒。";
+"Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement." = "每格約省 15 毫秒，快約兩成。對齊會用到最多兩格前的特徵點，動作快時換臉會跟不上。";
+
+/* Status */
+"status.loading" = "正在載入模型…";
+"status.ready" = "模型已就緒，請選擇來源臉孔。";
+"status.stillLoading" = "模型還在載入。";
+"status.noSourceFace" = "尚未選擇來源臉孔";
+"status.cannotRead" = "無法讀取 %@";
+"status.source" = "來源：%@";
+"status.noFaceInImage" = "%@ 裡找不到臉孔";
+"status.modelLoadFailed" = "模型載入失敗：%@";
+"status.sourceFailed" = "來源處理失敗：%@";
+"status.frameFailed" = "畫格處理失敗：%@";
+"status.model" = "模型：%@";
+"status.cameraDenied" = "相機權限遭拒。請到「系統設定 › 隱私權與安全性 › 相機」開啟。";
+"status.noCamera" = "找不到相機。";
+
+/* Held frame */
+"hold.moved" = "臉部移動太快，畫面暫停";
+"hold.angle" = "角度太側，畫面暫停";
+"hold.lost" = "找不到臉孔，畫面暫停";

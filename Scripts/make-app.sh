@@ -18,6 +18,12 @@ cp "$BINARY" "$APP/Contents/MacOS/Yirong"
 cp "$ROOT/Vendor/onnxruntime/lib/"libonnxruntime.*.dylib "$APP/Contents/Frameworks/"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 
+# Localisations go in the main bundle, so SwiftUI's own string lookup finds
+# them without every call site naming a bundle.
+for lproj in "$ROOT/Localization"/*.lproj; do
+    cp -R "$lproj" "$APP/Contents/Resources/"
+done
+
 # The model set runs to several gigabytes, so it is not copied into the bundle.
 # Application Support is pointed at the working tree instead; the app checks
 # there first. A distributed build would place real files at the same path.

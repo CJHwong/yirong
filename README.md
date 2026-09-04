@@ -1,4 +1,4 @@
-# yirong
+# 易容 Yirong
 
 A native macOS face-swap app.
 

@@ -47,7 +47,7 @@ private final class EngineState: @unchecked Sendable {
 @MainActor
 final class SwapEngine: ObservableObject {
     @Published var previewImage: CGImage?
-    @Published var status: String = "Loading models…"
+    @Published var status = String(localized: "status.loading")
     @Published var framesPerSecond: Double = 0
     @Published var lastTimings = FaceSwapPipeline.Timings()
     /// True while the preview is showing a held frame rather than a live one.
@@ -58,10 +58,10 @@ final class SwapEngine: ObservableObject {
     /// Why the frame is held, for the badge.
     var holdReason: String {
         if lastTimings.deformation > 0.15 || lastTimings.scaleChange > 0.12 {
-            return "Face moved abruptly - holding last frame"
+            return String(localized: "hold.moved")
         }
-        if lastTimings.faceQuality < 0.3 { return "Poor angle - holding last frame" }
-        return "Face lost - holding last frame"
+        if lastTimings.faceQuality < 0.3 { return String(localized: "hold.angle") }
+        return String(localized: "hold.lost")
     }
     /// Repeats the last successfully swapped frame when detection drops out,
     /// instead of falling through to the untouched camera image. Without it a
@@ -100,7 +100,7 @@ final class SwapEngine: ObservableObject {
     }
     /// Detects on one frame in three instead of every frame. Saves about 11ms
     /// but aligns from landmarks up to two frames old, so quick movement trails.
-    @Published var fastDetect = false {
+    @Published var fastDetect = true {
         didSet { setDetectionInterval(fastDetect ? 3 : 1) }
     }
     /// Swapper model. The source embedding survives a switch, since it is a
@@ -155,7 +155,7 @@ final class SwapEngine: ObservableObject {
             do {
                 try state.pipeline?.use(spec: spec)
                 Task { @MainActor in
-                    self.status = "Model: \(spec.displayName)"
+                    self.status = String(format: String(localized: "status.model"), spec.displayName)
                         + (spec.licenceNote.map { " · \($0)" } ?? "")
                 }
             } catch {
@@ -190,10 +190,10 @@ final class SwapEngine: ObservableObject {
                         format: "trace-core models ready in %.2fs\n",
                         Date().timeIntervalSince(began)).data(using: .utf8)!)
                 }
-                Task { @MainActor in self.status = "Models ready. Choose a source face." }
+                Task { @MainActor in self.status = String(localized: "status.ready") }
                 self.loadDeferredModels(for: pipeline)
             } catch {
-                Task { @MainActor in self.status = "Model load failed: \(error)" }
+                Task { @MainActor in self.status = String(format: String(localized: "status.modelLoadFailed"), "\(error)") }
             }
         }
     }
@@ -236,11 +236,11 @@ final class SwapEngine: ObservableObject {
         clearHeldFrame()
         work.async { [state] in
             guard let pipeline = state.pipeline else {
-                Task { @MainActor in self.status = "Models are still loading." }
+                Task { @MainActor in self.status = String(localized: "status.stillLoading") }
                 return
             }
             guard let image = ImageIOHelper.load(url) else {
-                Task { @MainActor in self.status = "Could not read \(url.lastPathComponent)" }
+                Task { @MainActor in self.status = String(format: String(localized: "status.cannotRead"), url.lastPathComponent) }
                 return
             }
             do {
@@ -248,12 +248,12 @@ final class SwapEngine: ObservableObject {
                 state.update(sourceLoaded: found)
                 Task { @MainActor in
                     self.sourceLoaded = found
-                    self.status = found
-                        ? "Source: \(url.lastPathComponent)"
-                        : "No face found in \(url.lastPathComponent)"
+                    self.status = String(
+                        format: String(localized: found ? "status.source" : "status.noFaceInImage"),
+                        url.lastPathComponent)
                 }
             } catch {
-                Task { @MainActor in self.status = "Source failed: \(error)" }
+                Task { @MainActor in self.status = String(format: String(localized: "status.sourceFailed"), "\(error)") }
             }
         }
     }
@@ -276,7 +276,7 @@ final class SwapEngine: ObservableObject {
                     output = try pipeline.process(frame, allFaces: everyFace)
                     timings = pipeline.lastTimings
                 } catch {
-                    failure = "Frame failed: \(error)"
+                    failure = String(format: String(localized: "status.frameFailed"), "\(error)")
                 }
             }
             let renderStart = Date()

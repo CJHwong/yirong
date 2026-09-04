@@ -1,0 +1,71 @@
+/* Toolbar */
+"Source Face" = "Source Face";
+"Swapping" = "Swapping";
+"Swap Off" = "Swap Off";
+"Options" = "Options";
+"Choose the face to wear (⌘O)" = "Choose the face to wear (⌘O)";
+"Turn face swapping on or off" = "Turn face swapping on or off";
+"Choose a source face first" = "Choose a source face first";
+"Show or hide options" = "Show or hide options";
+"Choose Source Face…" = "Choose Source Face…";
+
+/* Preview */
+"Waiting for Camera" = "Waiting for Camera";
+"Camera Unavailable" = "Camera Unavailable";
+"The preview will appear once the camera starts." = "The preview will appear once the camera starts.";
+
+/* Inspector sections */
+"Camera" = "Camera";
+"Device" = "Device";
+"Source" = "Source";
+"Face" = "Face";
+"Model" = "Model";
+"Performance" = "Performance";
+
+/* Inspector controls */
+"Choose Face…" = "Choose Face…";
+"None" = "None";
+"Swapper" = "Swapper";
+"Loading occluder…" = "Loading occluder…";
+"Swap every face" = "Swap every face";
+"Respect occlusion" = "Respect occlusion";
+"Skip unstable frames" = "Skip unstable frames";
+"Hold frame when face is lost" = "Hold frame when face is lost";
+"Keep original mouth" = "Keep original mouth";
+"Mouth size" = "Mouth size";
+"Opacity" = "Opacity";
+"Sharpen" = "Sharpen";
+"Frame rate" = "Frame rate";
+"Detect every 3rd frame" = "Detect every 3rd frame";
+"Detect" = "Detect";
+"Swap" = "Swap";
+"Blend" = "Blend";
+"Occlusion" = "Occlusion";
+"Face quality" = "Face quality";
+
+/* Help */
+"Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame." = "Keeps a hand or object in front of the face rather than swapping over it. Costs about 28 ms a frame.";
+"Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face." = "Holds the frame when the face is turned too far, or when its shape changes abruptly enough that the swap would slip and show the real face.";
+"Repeats the last swapped frame for up to 2 seconds instead of showing the real face." = "Repeats the last swapped frame for up to 2 seconds instead of showing the real face.";
+"Preserves the real mouth so speech looks right. Costs about 7 ms a frame." = "Preserves the real mouth so speech looks right. Costs about 7 ms a frame.";
+"Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement." = "Saves about 15 ms a frame, roughly +20%. Alignment then uses landmarks up to two frames old, so the swap trails quick movement.";
+
+/* Status */
+"status.loading" = "Loading models…";
+"status.ready" = "Models ready. Choose a source face.";
+"status.stillLoading" = "Models are still loading.";
+"status.noSourceFace" = "No source face";
+"status.cannotRead" = "Could not read %@";
+"status.source" = "Source: %@";
+"status.noFaceInImage" = "No face found in %@";
+"status.modelLoadFailed" = "Model load failed: %@";
+"status.sourceFailed" = "Source failed: %@";
+"status.frameFailed" = "Frame failed: %@";
+"status.model" = "Model: %@";
+"status.cameraDenied" = "Camera access denied. Grant it in System Settings › Privacy & Security › Camera.";
+"status.noCamera" = "No camera found.";
+
+/* Held frame */
+"hold.moved" = "Face moved abruptly - holding last frame";
+"hold.angle" = "Poor angle - holding last frame";
+"hold.lost" = "Face lost - holding last frame";

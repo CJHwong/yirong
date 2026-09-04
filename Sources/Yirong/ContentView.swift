@@ -32,7 +32,7 @@ struct ContentView: View {
     /// live in the inspector, so this carries only what stays useful at a glance.
     private var subtitle: String {
         if let cameraError { return cameraError }
-        guard engine.sourceLoaded else { return "No source face" }
+        guard engine.sourceLoaded else { return String(localized: "status.noSourceFace") }
         let model = SwapModelSpec.all.first { $0.id == engine.modelID }?.displayName ?? engine.modelID
         return String(format: "%@ · %.1f fps", model, engine.framesPerSecond)
     }
@@ -216,12 +216,12 @@ struct ContentView: View {
         AVCaptureDevice.requestAccess(for: .video) { granted in
             Task { @MainActor in
                 guard granted else {
-                    cameraError = "Camera access denied. Grant it in System Settings › Privacy & Security › Camera."
+                    cameraError = String(localized: "status.cameraDenied")
                     return
                 }
                 devices = CameraController.availableCameras()
                 guard let first = devices.first else {
-                    cameraError = "No camera found."
+                    cameraError = String(localized: "status.noCamera")
                     return
                 }
                 selectedDeviceID = first.uniqueID
