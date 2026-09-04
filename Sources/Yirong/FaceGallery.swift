@@ -23,40 +23,69 @@ final class FaceGallery: ObservableObject {
 
     private let directory: URL
     private static let selectionKey = "SelectedFaceID"
+    private static let seededKey = "SeededSampleNames"
 
     init() {
         directory = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Yirong/Faces")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        seedSamples()
+        let added = seedSamples()
         reload()
         // A remembered face may since have been removed, in which case fall
-        // back rather than starting with nothing selected.
+        // back rather than starting with nothing selected. A sample that has
+        // just arrived wins over both: it is the new default face.
         let remembered = UserDefaults.standard.string(forKey: Self.selectionKey)
-        selectedID = faces.contains { $0.id == remembered } ? remembered : faces.first?.id
+        if let arrived = added.sorted().first {
+            // Remembered as well, or the choice would last exactly one launch
+            // and the next would fall back to the old face.
+            select(arrived)
+        } else {
+            selectedID = faces.contains { $0.id == remembered } ? remembered : faces.first?.id
+        }
     }
 
-    /// Copies the bundled faces in on first run, so the gallery is never empty
-    /// and the app does something before anything has been chosen.
+    /// Copies the bundled faces in, so the gallery is never empty and the app
+    /// does something before anything has been chosen.
     ///
-    /// Seeded once and recorded, rather than on every launch: a sample the user
-    /// deletes should stay deleted.
-    private func seedSamples() {
-        let seededKey = "SeededSamples"
-        guard !UserDefaults.standard.bool(forKey: seededKey) else { return }
-        defer { UserDefaults.standard.set(true, forKey: seededKey) }
+    /// Each sample is recorded by name once it has been copied, rather than the
+    /// whole set being marked done at once. A sample the user deletes stays
+    /// deleted, and a sample added in a later version still arrives.
+    ///
+    /// Returns the names copied this time.
+    private func seedSamples() -> [String] {
+        var seeded = Set(UserDefaults.standard.stringArray(forKey: Self.seededKey) ?? [])
+        if seeded.isEmpty && UserDefaults.standard.bool(forKey: "SeededSamples") {
+            // Upgrading from the single flag. Whatever is in the gallery now is
+            // what that flag stood for.
+            seeded = Set((try? FileManager.default.contentsOfDirectory(
+                atPath: directory.path)) ?? [])
+        }
 
         guard let samples = Bundle.main.resourceURL?.appendingPathComponent("Samples"),
               let contents = try? FileManager.default.contentsOfDirectory(
                 at: samples, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-        else { return }
+        else { return [] }
 
+        var added: [String] = []
         for sample in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            let destination = directory.appendingPathComponent(sample.lastPathComponent)
-            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
-            try? FileManager.default.copyItem(at: sample, to: destination)
+            let name = sample.lastPathComponent
+            guard !seeded.contains(name) else { continue }
+            let destination = directory.appendingPathComponent(name)
+            guard !FileManager.default.fileExists(atPath: destination.path) else {
+                seeded.insert(name)
+                continue
+            }
+            // Recorded only once the copy has worked. A copy that failed on a
+            // full disk is tried again next launch rather than lost for good.
+            guard (try? FileManager.default.copyItem(at: sample, to: destination)) != nil else {
+                continue
+            }
+            seeded.insert(name)
+            added.append(name)
         }
+        UserDefaults.standard.set(Array(seeded), forKey: Self.seededKey)
+        return added
     }
 
     func reload() {
