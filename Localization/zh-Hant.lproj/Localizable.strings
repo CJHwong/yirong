@@ -84,3 +84,7 @@
 "models.note" = "模型直接向發布者下載，適用他們的授權條款。本程式不轉散布這些模型。";
 "Colour match" = "膚色比對";
 "Shifts the swapped face towards the lighting of the face it replaces. Usually subtle: the swapper already sees the target." = "把換上的臉往被換掉那張臉的光線調整。效果通常不明顯，因為換臉模型本來就看得到目標。";
+"Take Photo" = "拍照";
+"Add the current camera frame to the gallery (⌘⇧P)" = "把目前的相機畫面加入臉孔庫（⌘⇧P）";
+"gallery.cannotSavePhoto" = "無法儲存照片。";
+"gallery.photoNoFace" = "照片裡找不到臉孔，未保留。";

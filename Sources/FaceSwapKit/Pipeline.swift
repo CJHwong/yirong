@@ -294,6 +294,19 @@ public final class FaceSwapPipeline {
 }
 
 public enum ImageIOHelper {
+    /// Writes a JPEG. Photographs taken from the camera are far smaller this
+    /// way than as PNG, and the gallery holds a lot of them over time.
+    @discardableResult
+    public static func saveJPEG(_ image: ImageBuffer, to url: URL, quality: Double = 0.9) -> Bool {
+        guard let cgImage = image.makeCGImage(),
+              let destination = CGImageDestinationCreateWithURL(
+                url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return false }
+        CGImageDestinationAddImage(destination, cgImage,
+                                   [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination)
+    }
+
     public static func load(_ url: URL) -> ImageBuffer? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)

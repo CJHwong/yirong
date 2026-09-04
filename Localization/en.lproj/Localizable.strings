@@ -84,3 +84,7 @@
 "models.note" = "The models are downloaded from the people who published them, so their terms apply. They are not redistributed with this app.";
 "Colour match" = "Colour match";
 "Shifts the swapped face towards the lighting of the face it replaces. Usually subtle: the swapper already sees the target." = "把換上的臉往被換掉那張臉的光線調整。效果通常不明顯，因為換臉模型本來就看得到目標。";
+"Take Photo" = "Take Photo";
+"Add the current camera frame to the gallery (⌘⇧P)" = "Add the current camera frame to the gallery (⌘⇧P)";
+"gallery.cannotSavePhoto" = "Could not save the photo.";
+"gallery.photoNoFace" = "No face found in that photo, so it was not kept.";

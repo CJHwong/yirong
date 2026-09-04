@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import FaceSwapKit
 
 /// The faces a user has collected, kept as image files on disk.
 ///
@@ -119,6 +120,48 @@ final class FaceGallery: ObservableObject {
         if let added { select(added.id) }
         return added
     }
+
+    /// Saves a frame straight into the gallery and selects it.
+    ///
+    /// Named by the moment it was taken, which sorts and reads sensibly when
+    /// there are a dozen of them.
+    @discardableResult
+    func add(photo: ImageBuffer) -> Face? {
+        let stamp = Self.photoNameFormatter.string(from: Date())
+        var destination = directory.appendingPathComponent("Photo \(stamp).jpg")
+        var suffix = 2
+        while FileManager.default.fileExists(atPath: destination.path) {
+            destination = directory.appendingPathComponent("Photo \(stamp) \(suffix).jpg")
+            suffix += 1
+        }
+        // Capped to the same size as the bundled samples. The recogniser works
+        // from a 112px crop, so a full frame buys nothing and the gallery fills
+        // up quickly once photographs are easy to take.
+        let longEdge = max(photo.width, photo.height)
+        let scaled: ImageBuffer
+        if longEdge > 1280 {
+            let factor = 1280.0 / Double(longEdge)
+            scaled = photo.resized(width: Int(Double(photo.width) * factor),
+                                   height: Int(Double(photo.height) * factor))
+        } else {
+            scaled = photo
+        }
+
+        guard ImageIOHelper.saveJPEG(scaled, to: destination) else {
+            lastError = String(localized: "gallery.cannotSavePhoto")
+            return nil
+        }
+        reload()
+        let added = faces.first { $0.url == destination }
+        if let added { select(added.id) }
+        return added
+    }
+
+    private static let photoNameFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return formatter
+    }()
 
     func remove(_ face: Face) {
         try? FileManager.default.removeItem(at: face.url)

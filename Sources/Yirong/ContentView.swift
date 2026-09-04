@@ -36,6 +36,9 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: .chooseSourceFace)) { _ in
                 chooseSource()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .takePhoto)) { _ in
+                takePhoto()
+            }
     }
 
     /// Kept short. The window subtitle truncates, and per-stage timings already
@@ -136,6 +139,12 @@ struct ContentView: View {
             }
             .help("Choose the face to wear (\u{2318}O)")
 
+            Button(action: takePhoto) {
+                Label("Take Photo", systemImage: "camera")
+            }
+            .disabled(engine.previewImage == nil)
+            .help("Add the current camera frame to the gallery (\u{2318}\u{21E7}P)")
+
             Toggle(isOn: $engine.swapEnabled) {
                 Label(engine.swapEnabled ? "Swapping" : "Swap Off",
                       systemImage: engine.swapEnabled ? "person.fill.checkmark" : "person.slash")
@@ -176,7 +185,11 @@ struct ContentView: View {
                     }
                 }
                 .padding(.vertical, 2)
-                Button("Add Face…", action: chooseSource)
+                HStack {
+                    Button("Add Face…", action: chooseSource)
+                    Button("Take Photo", action: takePhoto)
+                        .disabled(engine.previewImage == nil)
+                }
                 if let problem = gallery.lastError {
                     Text(problem)
                         .font(.caption)
@@ -340,6 +353,35 @@ struct ContentView: View {
         }
     }
 
+    /// Captures the current camera frame as a source face.
+    private func takePhoto() {
+        gallery.lastError = nil
+        let tracing = ProcessInfo.processInfo.environment["YR_TRACE"] == "1"
+        guard let photo = engine.capturePhoto() else {
+            if tracing { FileHandle.standardError.write("trace-photo no frame available\n".data(using: .utf8)!) }
+            return
+        }
+        if tracing {
+            FileHandle.standardError.write("trace-photo captured \(photo.width)x\(photo.height)\n".data(using: .utf8)!)
+        }
+        let previous = gallery.selectedID
+        guard let added = gallery.add(photo: photo) else { return }
+        engine.setSource(url: added.url)
+
+        // A photograph with no usable face is discarded rather than left
+        // selected with the swap silently off.
+        Task {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            if !engine.lastSourceHadFace {
+                if tracing { FileHandle.standardError.write("trace-photo discarded, no face in it\n".data(using: .utf8)!) }
+                gallery.lastError = String(localized: "gallery.photoNoFace")
+                gallery.remove(added)
+                gallery.select(previous)
+                if let restored = gallery.selected { engine.setSource(url: restored.url) }
+            }
+        }
+    }
+
     private func chooseSource() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
@@ -374,6 +416,7 @@ struct ContentView: View {
 
 extension Notification.Name {
     static let chooseSourceFace = Notification.Name("chooseSourceFace")
+    static let takePhoto = Notification.Name("takePhoto")
 }
 
 /// Finds the models.

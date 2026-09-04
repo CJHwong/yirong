@@ -15,6 +15,18 @@ private final class EngineState: @unchecked Sendable {
     private var busy = false
 
     var pipeline: FaceSwapPipeline?
+
+    private var latest: ImageBuffer?
+    /// The most recent camera frame, before any swapping. Kept under the same
+    /// lock as the busy flag, since the capture queue writes it while the main
+    /// actor may be reading it.
+    func remember(frame: ImageBuffer) {
+        lock.lock(); latest = frame; lock.unlock()
+    }
+    func latestFrame() -> ImageBuffer? {
+        lock.lock(); defer { lock.unlock() }
+        return latest
+    }
     private var _swapEnabled = true
     private var _sourceLoaded = false
     private var _allFaces = false
@@ -281,11 +293,24 @@ final class SwapEngine: ObservableObject {
         }
     }
 
+    /// The current camera frame, oriented as the preview shows it.
+    ///
+    /// Mirrored when the preview is, so the photograph matches what was on
+    /// screen when it was taken rather than arriving flipped.
+    func capturePhoto() -> ImageBuffer? {
+        guard var frame = state.latestFrame() else { return nil }
+        if mirrorPreview { frame = frame.mirroredHorizontally() }
+        return frame
+    }
+
     /// Called from the capture queue before any pixel copying happens.
     nonisolated func beginFrameIfIdle() -> Bool { state.beginFrame() }
 
     /// Called from the capture queue with a claimed frame.
     nonisolated func process(frame: ImageBuffer) {
+        // Kept unswapped: a photograph of yourself is the point, and the
+        // swapped image would make a nonsense source.
+        state.remember(frame: frame)
         let (shouldSwap, everyFace) = state.settings
         let started = Date()
 

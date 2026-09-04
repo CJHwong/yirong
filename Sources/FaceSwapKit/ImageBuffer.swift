@@ -212,3 +212,27 @@ public extension ImageBuffer {
         }
     }
 }
+
+public extension ImageBuffer {
+    /// Flips left to right, for saving a photograph the way a mirrored preview
+    /// showed it.
+    func mirroredHorizontally() -> ImageBuffer {
+        var output = ImageBuffer(width: width, height: height)
+        let rowBytes = width * Self.channels
+        pixels.withUnsafeBufferPointer { source in
+            output.pixels.withUnsafeMutableBufferPointer { destination in
+                for y in 0..<height {
+                    let row = y * rowBytes
+                    for x in 0..<width {
+                        let from = row + x * Self.channels
+                        let to = row + (width - 1 - x) * Self.channels
+                        for channel in 0..<Self.channels {
+                            destination[to + channel] = source[from + channel]
+                        }
+                    }
+                }
+            }
+        }
+        return output
+    }
+}

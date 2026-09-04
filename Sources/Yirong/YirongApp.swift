@@ -13,6 +13,11 @@ struct YirongApp: App {
                     NotificationCenter.default.post(name: .chooseSourceFace, object: nil)
                 }
                 .keyboardShortcut("o", modifiers: .command)
+
+                Button("Take Photo") {
+                    NotificationCenter.default.post(name: .takePhoto, object: nil)
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
             }
         }
     }
