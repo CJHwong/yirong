@@ -10,9 +10,17 @@ struct ContentView: View {
     @StateObject private var export = ExportController()
     @StateObject private var recorder = Recorder()
     @State private var camera = CameraController()
+    @State private var window = WindowSource()
     @State private var devices: [AVCaptureDevice] = []
-    @State private var selectedDeviceID = ""
-    @State private var cameraError: String?
+    @State private var selectedSource: FrameSourceID = .none
+    /// What to go back to when the window picker is dismissed with nothing
+    /// chosen. Without it, cancelling would leave the picker showing a window
+    /// that is not running.
+    @State private var sourceBeforePicker: FrameSourceID = .none
+    /// Whether a window capture is running, which is all the app knows about
+    /// the choice: macOS's picker keeps the window to itself.
+    @State private var capturingWindow = false
+    @State private var sourceError: String?
     @State private var showInspector = true
     /// Seconds left before the shutter, or nil when not counting down.
     @State private var countdown: Int?
@@ -55,10 +63,15 @@ struct ContentView: View {
             .sheet(isPresented: $export.isPresented) { exportSheet }
     }
 
+    /// Whether the preview is flipped. A mirrored window is a window with
+    /// backwards text in it, and its toggle is hidden, so the camera's own
+    /// setting must not carry over to a window capture.
+    private var mirroring: Bool { engine.mirrorPreview && selectedSource.isCamera }
+
     /// Kept short. The window subtitle truncates, and per-stage timings already
     /// live in the inspector, so this carries only what stays useful at a glance.
     private var subtitle: String {
-        if let cameraError { return cameraError }
+        if let sourceError { return sourceError }
         guard engine.sourceLoaded else { return String(localized: "status.noSourceFace") }
         let model = SwapModelSpec.all.first { $0.id == engine.modelID }?.displayName ?? engine.modelID
         return String(format: "%@ · %.1f fps", model, engine.framesPerSecond)
@@ -115,7 +128,7 @@ struct ContentView: View {
                 Image(decorative: image, scale: 1, orientation: .up)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .scaleEffect(x: engine.mirrorPreview ? -1 : 1, y: 1)
+                    .scaleEffect(x: mirroring ? -1 : 1, y: 1)
                     .overlay {
                         if let countdown {
                             ZStack {
@@ -157,10 +170,10 @@ struct ContentView: View {
                     .animation(.easeInOut(duration: 0.15), value: engine.holdingFrame)
             } else {
                 ContentUnavailableView {
-                    Label(cameraError == nil ? "Waiting for Camera" : "Camera Unavailable",
-                          systemImage: cameraError == nil ? "video" : "video.slash")
+                    Label(sourceError == nil ? "Waiting for Video" : "No Video",
+                          systemImage: sourceError == nil ? "video" : "video.slash")
                 } description: {
-                    Text(cameraError ?? "The preview will appear once the camera starts.")
+                    Text(sourceError ?? "The preview will appear once the video starts.")
                 }
             }
         }
@@ -226,14 +239,25 @@ struct ContentView: View {
     private var settings: some View {
         Form {
             Section("Video") {
-                Picker("Device", selection: $selectedDeviceID) {
+                Picker("Source", selection: $selectedSource) {
                     ForEach(devices, id: \.uniqueID) { device in
-                        Text(device.localizedName).tag(device.uniqueID)
+                        Text(device.localizedName).tag(FrameSourceID.camera(device.uniqueID))
                     }
+                    Divider()
+                    Text(capturingWindow ? "Window" : "Choose Window\u{2026}")
+                        .tag(FrameSourceID.window)
                 }
-                .onChange(of: selectedDeviceID) { _, id in startCapture(deviceID: id) }
-                Toggle("Mirror preview", isOn: $engine.mirrorPreview)
-                    .help("Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation.")
+                .onChange(of: selectedSource) { previous, source in
+                    sourceBeforePicker = previous
+                    capture(source)
+                }
+                .help("Where the frames come from: a camera, or another app's window. Choosing a window opens the macOS picker.")
+
+                // A mirrored window is a window with backwards text in it.
+                if selectedSource.isCamera {
+                    Toggle("Mirror preview", isOn: $engine.mirrorPreview)
+                        .help("Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation.")
+                }
             }
 
             Section("Source Face") {
@@ -475,40 +499,98 @@ struct ContentView: View {
             engine.setSource(url: face.url)
         }
 
-        // Both run on the capture queue: the guard keeps discarded frames from
-        // costing a copy, and processing hands straight to the pipeline queue
-        // without a main-actor round trip.
-        camera.shouldProcess = { engine.beginFrameIfIdle() }
-        camera.onFrame = { frame in engine.process(frame: frame) }
+        // Both run on the source's own queue: the guard keeps discarded frames
+        // from costing a copy, and processing hands straight to the pipeline
+        // queue without a main-actor round trip.
+        for source in [camera as FrameSource, window as FrameSource] {
+            source.shouldProcess = { engine.beginFrameIfIdle() }
+            source.onFrame = { frame in engine.process(frame: frame) }
+            source.didDiscard = { engine.discardFrame() }
+        }
+        window.onStart = {
+            Task { @MainActor in
+                camera.stop()
+                capturingWindow = true
+                selectedSource = .window
+            }
+        }
+        window.onCancel = {
+            Task { @MainActor in
+                // Nothing was chosen, so put the picker back where it was.
+                selectedSource = capturingWindow ? .window : sourceBeforePicker
+            }
+        }
+        window.onStop = { reason in
+            Task { @MainActor in
+                capturingWindow = false
+                selectedSource = .none
+                sourceError = reason
+            }
+        }
 
         AVCaptureDevice.requestAccess(for: .video) { granted in
             Task { @MainActor in
+                devices = granted ? CameraController.availableCameras() : []
+                if let wanted = ProcessInfo.processInfo.environment["YR_WINDOW"] {
+                    await startTestWindow(matching: wanted)
+                    return
+                }
                 guard granted else {
-                    cameraError = String(localized: "status.cameraDenied")
+                    sourceError = String(localized: "status.cameraDenied")
                     return
                 }
-                devices = CameraController.availableCameras()
                 guard let first = devices.first else {
-                    cameraError = String(localized: "status.noCamera")
+                    sourceError = String(localized: "status.noCamera")
                     return
                 }
-                // Reuse last time's camera when it is still attached.
+                // Reuse last time's camera when it is still attached. A window
+                // is not remembered: window IDs are handed out afresh, so the
+                // one from last launch is now some other window.
                 let remembered = UserDefaults.standard.string(forKey: "SelectedCameraID")
-                let chosen = devices.first { $0.uniqueID == remembered } ?? first
-                selectedDeviceID = chosen.uniqueID
-                startCapture(deviceID: chosen.uniqueID)
+                selectedSource = .camera((devices.first { $0.uniqueID == remembered } ?? first).uniqueID)
+                capture(selectedSource)
             }
         }
     }
 
-    private func startCapture(deviceID: String) {
-        guard let device = devices.first(where: { $0.uniqueID == deviceID }) else { return }
-        UserDefaults.standard.set(deviceID, forKey: "SelectedCameraID")
+    /// Starts on a window chosen by a piece of its title, for YR_WINDOW.
+    ///
+    /// Alongside YR_MODEL and YR_SOURCE: it drives a capture without anyone
+    /// clicking macOS's picker, which a script cannot do. The camera list is
+    /// built either way, so switching back to a camera works exactly as it
+    /// does on an ordinary launch.
+    private func startTestWindow(matching wanted: String) async {
         do {
-            cameraError = nil
-            try camera.start(device: device)
+            try await window.start(matching: wanted)
         } catch {
-            cameraError = error.localizedDescription
+            sourceError = error.localizedDescription
+        }
+    }
+
+    /// Starts the chosen source, and stops whichever one was running.
+    private func capture(_ source: FrameSourceID) {
+        sourceError = nil
+        switch source {
+        case .none:
+            camera.stop()
+            window.stop()
+        case .camera(let deviceID):
+            capturingWindow = false
+            window.stop()
+            camera.stop()
+            guard let device = devices.first(where: { $0.uniqueID == deviceID }) else { return }
+            UserDefaults.standard.set(deviceID, forKey: "SelectedCameraID")
+            do {
+                try camera.start(device: device)
+            } catch {
+                sourceError = error.localizedDescription
+            }
+        case .window:
+            // The running capture is left alone until a window is chosen, so
+            // dismissing the picker costs nothing. macOS's own menu bar item
+            // changes or stops the capture once one is running.
+            guard !capturingWindow else { return }
+            window.presentPicker()
         }
     }
 
@@ -536,7 +618,7 @@ struct ContentView: View {
 
     private func capture(restoringSwapTo wasSwapping: Bool) {
         let tracing = ProcessInfo.processInfo.environment["YR_TRACE"] == "1"
-        guard let photo = engine.capturePhoto() else {
+        guard let photo = engine.capturePhoto(mirrored: mirroring) else {
             engine.swapEnabled = wasSwapping
             if tracing { FileHandle.standardError.write("trace-photo no frame available\n".data(using: .utf8)!) }
             return

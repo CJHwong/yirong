@@ -51,7 +51,7 @@ copies from `~/.insightface` if present.
 - [x] English and Traditional Chinese
 - [ ] Virtual camera, so the result can be used in a call
 - [ ] Developer ID signing and notarisation
-- [ ] Face mapping, NSFW filter
+- [ ] Face mapping
 
 ## Tools
 

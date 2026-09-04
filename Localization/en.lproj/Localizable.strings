@@ -10,6 +10,9 @@
 "Choose Source Face…" = "Choose Source Face…";
 
 /* Preview */
+"Waiting for Video" = "Waiting for Video";
+"No Video" = "No Video";
+"The preview will appear once the video starts." = "The preview will appear once the video starts.";
 
 /* Inspector sections */
 "Video" = "Video";
@@ -43,6 +46,10 @@
 "status.frameFailed" = "Frame failed: %@";
 "status.model" = "Model: %@";
 "status.cameraDenied" = "Camera access denied. Grant it in System Settings › Privacy & Security › Camera.";
+"Window" = "Window";
+"Choose Window…" = "Choose Window…";
+"status.screenDenied" = "Screen recording access denied. Grant it in System Settings › Privacy & Security › Screen & System Audio Recording.";
+"status.windowGone" = "That window is no longer open.";
 "status.noCamera" = "No camera found.";
 
 /* Held frame */
@@ -99,6 +106,7 @@
 "Find the face" = "Find the face";
 
 /* Inspector help */
+"Where the frames come from: a camera, or another app's window. Choosing a window opens the macOS picker." = "Where the frames come from: a camera, or another app's window. Choosing a window opens the macOS picker.";
 "Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation." = "Shows the preview the way a mirror would. Recordings and exports keep the camera's own orientation.";
 "The face that gets put on. Click one to use it. Add your own with Add Face or Take Photo." = "The face that gets put on. Click one to use it. Add your own with Add Face or Take Photo.";
 "The model that does the swap. They differ in likeness, in how they handle a turned head, and in speed." = "The model that does the swap. They differ in likeness, in how they handle a turned head, and in speed.";
@@ -118,12 +126,5 @@
 "Time spent putting the new face back into the frame and softening its edge." = "Time spent putting the new face back into the frame and softening its edge.";
 "Time spent working out what is in front of the face. Zero when that is off." = "Time spent working out what is in front of the face. Zero when that is off.";
 "How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip." = "How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip.";
-
-/* Camera */
-"Waiting for Camera" = "Waiting for Camera";
-"Camera Unavailable" = "Camera Unavailable";
-"The preview will appear once the camera starts." = "The preview will appear once the camera starts.";
-"Camera" = "Camera";
-"Device" = "Device";
 "Record the preview to Movies/Yirong (⌘R)" = "Record the preview to Movies/Yirong (⌘R)";
 "Stop recording and save to Movies/Yirong (⌘R)" = "Stop recording and save to Movies/Yirong (⌘R)";

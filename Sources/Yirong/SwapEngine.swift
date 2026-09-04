@@ -294,18 +294,24 @@ final class SwapEngine: ObservableObject {
         }
     }
 
-    /// The current camera frame, oriented as the preview shows it.
+    /// The current frame, oriented as the preview shows it.
     ///
     /// Mirrored when the preview is, so the photograph matches what was on
-    /// screen when it was taken rather than arriving flipped.
-    func capturePhoto() -> ImageBuffer? {
+    /// screen when it was taken rather than arriving flipped. The caller says
+    /// so, because a window capture is never mirrored even when the camera's
+    /// own setting is on.
+    func capturePhoto(mirrored: Bool) -> ImageBuffer? {
         guard var frame = state.latestFrame() else { return nil }
-        if mirrorPreview { frame = frame.mirroredHorizontally() }
+        if mirrored { frame = frame.mirroredHorizontally() }
         return frame
     }
 
     /// Called from the capture queue before any pixel copying happens.
     nonisolated func beginFrameIfIdle() -> Bool { state.beginFrame() }
+
+    /// Gives back a claim taken by `beginFrameIfIdle` for a frame that never
+    /// reached `process`.
+    nonisolated func discardFrame() { state.endFrame() }
 
     /// Called from the capture queue with a claimed frame.
     nonisolated func process(frame: ImageBuffer) {

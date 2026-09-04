@@ -2,21 +2,18 @@ import AVFoundation
 import CoreVideo
 import FaceSwapKit
 
-/// Captures frames from a camera as BGRA buffers.
+/// Captures frames from a camera.
 ///
-/// Frames are delivered on a dedicated queue and late ones are discarded. The
-/// swap costs far longer than a frame interval, so without dropping, latency
-/// would grow without bound.
-final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+/// Late frames are discarded by the capture output itself, which is the
+/// cheapest place to drop them.
+final class CameraController: NSObject, FrameSource, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
     private let queue = DispatchQueue(label: "camera.capture")
 
-    /// Asked before any pixel copying. Returning false discards the frame at
-    /// its cheapest point.
     var shouldProcess: (() -> Bool)?
     var onFrame: ((ImageBuffer) -> Void)?
-    /// Milliseconds spent turning the last CVPixelBuffer into an ImageBuffer.
+    var didDiscard: (() -> Void)?
     private(set) var lastConversionMilliseconds: Double = 0
 
     static func availableCameras() -> [AVCaptureDevice] {
@@ -62,13 +59,19 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     func captureOutput(_ output: AVCaptureOutput,
                        didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard shouldProcess?() ?? true else { return }
+        // Claimed only once the frame is known to be usable: a claim that is
+        // taken and then dropped is never given back, and the pipeline stays
+        // busy for good.
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard shouldProcess?() ?? true else { return }
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
 
         let conversionStart = Date()
-        guard let buffer = ImageBuffer(pixelBuffer: pixelBuffer) else { return }
+        guard let buffer = ImageBuffer(pixelBuffer: pixelBuffer) else {
+            didDiscard?()
+            return
+        }
         lastConversionMilliseconds = Date().timeIntervalSince(conversionStart) * 1000
         onFrame?(buffer)
     }
