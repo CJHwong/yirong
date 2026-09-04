@@ -10,8 +10,26 @@ public final class FaceSwapPipeline {
     public let recognizer: FaceRecognizer
     public let swapper: FaceSwapper
     private let compositor = Compositor()
+    private let tracker = FaceTracker()
 
     private var sourceEmbedding: [Float]?
+    private var frameIndex = 0
+
+    /// Run detection on one frame in this many. The tracked landmarks stand in
+    /// on the frames that are skipped. 1 detects every frame.
+    ///
+    /// Detection is 16ms of a 91ms frame, so skipping two frames in three saves
+    /// about 11ms. The cost is that a moving face is aligned from landmarks up
+    /// to two frames old, which shows as the swap trailing quick movement.
+    public var detectionInterval = 1 {
+        didSet { frameIndex = 0 }
+    }
+
+    /// Weight given to each new detection when smoothing landmarks.
+    public var trackerResponsiveness: Float {
+        get { tracker.responsiveness }
+        set { tracker.responsiveness = newValue }
+    }
 
     public struct Timings {
         public init() {}
@@ -38,6 +56,7 @@ public final class FaceSwapPipeline {
     /// Picks the largest face in `image` as the identity to paint onto targets.
     @discardableResult
     public func setSource(_ image: ImageBuffer) throws -> Bool {
+        // A still source image gets its own detection, never the tracked one.
         let faces = try detector.detect(in: image)
         guard let face = faces.max(by: { $0.box.area < $1.box.area }) else { return false }
         sourceEmbedding = try recognizer.embed(face: face, in: image)
@@ -50,8 +69,16 @@ public final class FaceSwapPipeline {
         guard let sourceEmbedding else { return frame }
         var timings = Timings()
 
+        let shouldDetect = detectionInterval <= 1 || frameIndex % detectionInterval == 0
+        frameIndex &+= 1
+
         var clock = Date()
-        let faces = try detector.detect(in: frame)
+        let faces: [Face]
+        if shouldDetect {
+            faces = tracker.update(with: try detector.detect(in: frame))
+        } else {
+            faces = tracker.faces
+        }
         timings.detectMilliseconds = Date().timeIntervalSince(clock) * 1000
         guard !faces.isEmpty else {
             lastTimings = timings

@@ -57,6 +57,11 @@ final class SwapEngine: ObservableObject {
     @Published var allFaces = false {
         didSet { state.update(allFaces: allFaces) }
     }
+    /// Detects on one frame in three instead of every frame. Saves about 11ms
+    /// but aligns from landmarks up to two frames old, so quick movement trails.
+    @Published var fastDetect = false {
+        didSet { setDetectionInterval(fastDetect ? 3 : 1) }
+    }
 
     /// Set YR_TRACE=1 to print a per-stage breakdown to stderr. Set
     /// YR_SOURCE=<path> to preload a source face without using the panel.
@@ -64,6 +69,10 @@ final class SwapEngine: ObservableObject {
     private nonisolated let state = EngineState()
     private nonisolated let work = DispatchQueue(label: "swap.pipeline", qos: .userInitiated)
     private var recentFrameTimes: [Double] = []
+
+    private func setDetectionInterval(_ interval: Int) {
+        work.async { [state] in state.pipeline?.detectionInterval = interval }
+    }
 
     func loadModels(from directory: URL) {
         work.async { [state] in

@@ -58,6 +58,10 @@ struct ContentView: View {
                     .toggleStyle(.switch)
                     .disabled(!engine.sourceLoaded)
 
+                Toggle("Fast detect", isOn: $engine.fastDetect)
+                    .toggleStyle(.switch)
+                    .help("Detect on one frame in three. Faster, but the swap trails quick movement.")
+
                 Spacer()
 
                 Text(String(format: "%.1f fps", engine.framesPerSecond))
