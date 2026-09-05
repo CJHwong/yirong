@@ -89,7 +89,10 @@ public final class FaceSwapper {
     }
 
     /// Turns a raw ArcFace embedding into the latent this model expects.
-    func latent(forRawEmbedding raw: [Float]) throws -> [Float] {
+    ///
+    /// Public so pipebench can time it apart from the model. It is 0.23ms of a
+    /// 65ms swap, which is the answer to whether caching it would be worth it.
+    public func latent(forRawEmbedding raw: [Float]) throws -> [Float] {
         switch spec.conversion {
         case .embeddingMap:
             guard let embeddingMap else { return raw }
@@ -180,6 +183,10 @@ public struct Compositor {
         feather = mask.values.map { $0 / 255 }
     }
 
+    // Vectorising the paste with SIMD3 was tried and reverted. It produced
+    // pixel-identical output and measured 4.00ms against 4.14ms on a close-up
+    // face, which is noise: the compiler already vectorises this loop.
+    //
     /// Catmull-Rom weights for one axis.
     @inline(__always)
     private func cubicWeights(_ t: Float) -> SIMD4<Float> {

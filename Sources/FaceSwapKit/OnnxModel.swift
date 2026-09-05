@@ -25,7 +25,16 @@ public final class OnnxRuntime {
         }
         self.api = api
         var env: OpaquePointer?
-        if let status = api.pointee.CreateEnv(ORT_LOGGING_LEVEL_ERROR, "FaceSwapKit", &env) {
+        // Raising this prints the provider's partition report, which is the
+        // only way to see how much of a graph CoreML actually took.
+        let level: OrtLoggingLevel
+        switch ProcessInfo.processInfo.environment["YR_ORT_LOG"] {
+        case "verbose": level = ORT_LOGGING_LEVEL_VERBOSE
+        case "info": level = ORT_LOGGING_LEVEL_INFO
+        case "warning": level = ORT_LOGGING_LEVEL_WARNING
+        default: level = ORT_LOGGING_LEVEL_ERROR
+        }
+        if let status = api.pointee.CreateEnv(level, "FaceSwapKit", &env) {
             let message = String(cString: api.pointee.GetErrorMessage(status)!)
             api.pointee.ReleaseStatus(status)
             fatalError("CreateEnv failed: \(message)")
@@ -74,6 +83,43 @@ public enum ComputeUnits: String {
     case cpuOnly = "CPUOnly"
 }
 
+/// CoreML settings that change how a compiled graph runs, rather than what it
+/// computes. Each one is off by default: they are only worth turning on where a
+/// measurement says so, and `AllowLowPrecisionAccumulationOnGPU` in particular
+/// trades accuracy for speed.
+public struct CoreMLTuning: Sendable, Hashable {
+    /// Accumulate in fp16 on the GPU instead of fp32.
+    public var lowPrecisionAccumulation = false
+    /// Ask CoreML to specialise for prediction latency rather than load time.
+    public var fastPrediction = false
+    /// Log the hardware CoreML picked for each operator, and its estimated cost.
+    public var profileComputePlan = false
+
+    public init(lowPrecisionAccumulation: Bool = false,
+                fastPrediction: Bool = false,
+                profileComputePlan: Bool = false) {
+        self.lowPrecisionAccumulation = lowPrecisionAccumulation
+        self.fastPrediction = fastPrediction
+        self.profileComputePlan = profileComputePlan
+    }
+
+    /// Provider options for whatever is switched on.
+    public var providerOptions: [(String, String)] {
+        var options: [(String, String)] = []
+        if lowPrecisionAccumulation { options.append(("AllowLowPrecisionAccumulationOnGPU", "1")) }
+        if fastPrediction { options.append(("SpecializationStrategy", "FastPrediction")) }
+        if profileComputePlan { options.append(("ProfileComputePlan", "1")) }
+        return options
+    }
+
+    /// Part of the cache key. onnxruntime keys its compiled form on the model
+    /// alone, so without this a run would load a graph compiled under different
+    /// settings and report its time as this one's.
+    var cacheKey: String {
+        providerOptions.isEmpty ? "" : "-" + providerOptions.map { $0.0 }.joined(separator: "-")
+    }
+}
+
 public final class OnnxModel {
     private let runtime = OnnxRuntime.shared
     private let session: OpaquePointer
@@ -97,7 +143,8 @@ public final class OnnxModel {
     /// can be used exactly as downloaded.
     public init(path rawPath: String,
                 computeUnits: ComputeUnits = .cpuAndGPU,
-                freeDimensions: [String: Int64] = [:]) throws {
+                freeDimensions: [String: Int64] = [:],
+                tuning: CoreMLTuning = CoreMLTuning()) throws {
         let api = runtime.api
         var cacheDirectory: String?
 
@@ -116,14 +163,24 @@ public final class OnnxModel {
         try runtime.check(api.pointee.CreateSessionOptions(&options), "CreateSessionOptions")
         defer { api.pointee.ReleaseSessionOptions(options) }
 
+        if let level = ProcessInfo.processInfo.environment["YR_ORT_LOG"] {
+            let severity: Int32 = level == "verbose" ? 0 : level == "info" ? 1 : 2
+            try runtime.check(api.pointee.SetSessionLogSeverityLevel(options, severity),
+                              "SetSessionLogSeverityLevel")
+        }
+
         if computeUnits != .cpuOnly {
             var keys = ["ModelFormat", "MLComputeUnits"]
             var values = ["MLProgram", computeUnits.rawValue]
+            for (key, value) in tuning.providerOptions {
+                keys.append(key)
+                values.append(value)
+            }
             // CoreML compiles the graph on first load, and without somewhere to
             // keep the result it recompiles on every launch. xseg costs about
             // seven seconds of that, since it splits into several partitions
             // and each is compiled separately.
-            cacheDirectory = Self.cacheDirectory(for: path)
+            cacheDirectory = Self.cacheDirectory(for: path, tuning: tuning)
             if let cacheDirectory {
                 keys.append("ModelCacheDirectory")
                 values.append(cacheDirectory)
@@ -220,7 +277,7 @@ public final class OnnxModel {
     /// cached, so the key carries the file's size and modification date. A
     /// replaced or regenerated model then lands on a different path instead of
     /// loading a compilation of something else.
-    private static func cacheDirectory(for modelPath: String) -> String? {
+    private static func cacheDirectory(for modelPath: String, tuning: CoreMLTuning) -> String? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: modelPath),
               let size = attributes[.size] as? Int,
               let modified = attributes[.modificationDate] as? Date,
@@ -228,7 +285,7 @@ public final class OnnxModel {
         else { return nil }
 
         let name = (modelPath as NSString).lastPathComponent
-        let key = "\(name)-\(size)-\(Int(modified.timeIntervalSince1970))"
+        let key = "\(name)-\(size)-\(Int(modified.timeIntervalSince1970))\(tuning.cacheKey)"
         let root = caches.appendingPathComponent("Yirong/CoreML")
         let directory = root.appendingPathComponent(key)
         do {
