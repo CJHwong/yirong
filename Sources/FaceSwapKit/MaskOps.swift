@@ -1,4 +1,5 @@
 import Foundation
+import Accelerate
 
 /// Single-channel float mask operations, matching the OpenCV calls insightface
 /// uses when it blends a swapped face back into the frame.
@@ -62,12 +63,40 @@ struct Mask {
 
     /// Separable Gaussian blur. Sigma follows OpenCV's rule for a zero sigma
     /// argument, so the feather width matches insightface's output.
+    ///
+    /// vImage does the convolution. The occluder's 21-tap pass over 256x256 was
+    /// 3.6ms of a 17ms mask written out by hand, and this is the same
+    /// arithmetic on the same kernel: separable, edge-extended, one pass each
+    /// way. `blurredByHand` keeps the original as the reference a test compares
+    /// against.
     mutating func gaussianBlur(kernelSize: Int) {
         let size = kernelSize % 2 == 1 ? kernelSize : kernelSize + 1
         guard size > 1 else { return }
+        var kernel = Self.gaussianKernel(size: size)
+
+        var source = values
+        let rowBytes = width * MemoryLayout<Float>.size
+        source.withUnsafeMutableBufferPointer { input in
+            values.withUnsafeMutableBufferPointer { output in
+                var sourceImage = vImage_Buffer(
+                    data: input.baseAddress, height: vImagePixelCount(height),
+                    width: vImagePixelCount(width), rowBytes: rowBytes)
+                var destinationImage = vImage_Buffer(
+                    data: output.baseAddress, height: vImagePixelCount(height),
+                    width: vImagePixelCount(width), rowBytes: rowBytes)
+                // Edge extension replicates the border pixel, which is what
+                // clamping the sample index did.
+                vImageSepConvolve_PlanarF(
+                    &sourceImage, &destinationImage, nil, 0, 0,
+                    &kernel, UInt32(size), &kernel, UInt32(size),
+                    0, 0, vImage_Flags(kvImageEdgeExtend))
+            }
+        }
+    }
+
+    static func gaussianKernel(size: Int) -> [Float] {
         let sigma = 0.3 * (Float(size - 1) * 0.5 - 1) + 0.8
         let half = size / 2
-
         var kernel = [Float](repeating: 0, count: size)
         var total: Float = 0
         for index in 0..<size {
@@ -77,6 +106,16 @@ struct Mask {
             total += weight
         }
         for index in 0..<size { kernel[index] /= total }
+        return kernel
+    }
+
+    /// The scalar form this replaced, kept as the reference a test measures the
+    /// vImage version against.
+    mutating func blurredByHand(kernelSize: Int) {
+        let size = kernelSize % 2 == 1 ? kernelSize : kernelSize + 1
+        guard size > 1 else { return }
+        let kernel = Self.gaussianKernel(size: size)
+        let half = size / 2
 
         var horizontal = [Float](repeating: 0, count: width * height)
         for y in 0..<height {

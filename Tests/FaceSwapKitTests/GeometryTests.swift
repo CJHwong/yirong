@@ -86,3 +86,45 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(kept[1].score, 0.7)
     }
 }
+
+/// The mask feather decides how a swapped face meets the frame, so replacing
+/// the blur with a vImage call has to produce the same numbers, not merely a
+/// similar-looking edge.
+final class MaskBlurTests: XCTestCase {
+    private func noise(width: Int, height: Int, seed: UInt64) -> Mask {
+        var generator = SystemRandomNumberGenerator()
+        _ = generator
+        var state = seed
+        var mask = Mask(width: width, height: height)
+        for index in mask.values.indices {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            mask.values[index] = Float(state >> 40) / Float(1 << 24)
+        }
+        return mask
+    }
+
+    func testMatchesTheScalarBlurItReplaced() {
+        for kernelSize in [3, 7, 13, 21] {
+            let source = noise(width: 64, height: 48, seed: UInt64(kernelSize))
+            var accelerated = source
+            var byHand = source
+            accelerated.gaussianBlur(kernelSize: kernelSize)
+            byHand.blurredByHand(kernelSize: kernelSize)
+
+            var worst: Float = 0
+            for index in byHand.values.indices {
+                worst = max(worst, abs(accelerated.values[index] - byHand.values[index]))
+            }
+            XCTAssertLessThan(worst, 1e-5, "kernel \(kernelSize) drifted by \(worst)")
+        }
+    }
+
+    func testLeavesAFlatMaskFlatAtTheEdges() {
+        // Edge extension, not zero padding: a mask that is 1 everywhere has to
+        // stay 1 in the corners, or every feather would darken at its border.
+        var mask = Mask(width: 32, height: 32, fill: 1)
+        mask.gaussianBlur(kernelSize: 21)
+        XCTAssertEqual(mask.values.min() ?? 0, 1, accuracy: 1e-5)
+        XCTAssertEqual(mask.values.max() ?? 0, 1, accuracy: 1e-5)
+    }
+}
