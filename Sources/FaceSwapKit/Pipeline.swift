@@ -41,6 +41,10 @@ public final class FaceSwapPipeline {
     private var qualityGate = QualityGate()
     public private(set) var occluder: FaceOccluder?
 
+    /// Runs the occluder beside the swap. The mask needs only the alignment,
+    /// which is known before the swap starts, so nothing makes it wait.
+    private let occlusionQueue = DispatchQueue(label: "faceswap.occlusion", qos: .userInitiated)
+
     /// Excludes whatever is in front of the face from the paste, so a raised
     /// hand stays in front instead of being painted over. Costs about 28ms.
     ///
@@ -125,7 +129,11 @@ public final class FaceSwapPipeline {
         public var facesSwapped: Int = 0
         /// Smoothed quality of the chosen face, 1 good and 0 unusable.
         public var faceQuality: Float = 1
+        /// What the frame waited for the mask once the swap was done. This is
+        /// the occluder's cost to the frame; near zero when it ran hidden.
         public var occlusionMilliseconds: Double = 0
+        /// How long the occluder itself ran, beside the swap.
+        public var occlusionRunMilliseconds: Double = 0
         /// Non-rigid landmark change since the last frame, relative to eye spacing.
         public var deformation: Float = 0
         /// |log| of the frame-to-frame size ratio.
@@ -237,8 +245,14 @@ public final class FaceSwapPipeline {
         var output = frame
         let untouched = frame
         for target in targets {
+            // Measured on the original frame: the swapped one has the face
+            // already painted over whatever was in front of it. The swap
+            // recomputes this same alignment; it costs microseconds.
+            let transform = similarityTransform(from: target.landmarks, to: swapper.spec.template)
+            let pendingMask = startOcclusionMask(for: untouched, transform: transform)
+
             clock = Date()
-            var (patch, transform) = try swapper.swap(
+            var (patch, _) = try swapper.swap(
                 target: target, in: frame, sourceEmbedding: sourceEmbedding)
             if colourMatch > 0 {
                 // Compared against the face being replaced, at the same crop,
@@ -252,15 +266,10 @@ public final class FaceSwapPipeline {
             }
             timings.swapMilliseconds += Date().timeIntervalSince(clock) * 1000
 
-            var occlusionMask: [Float]?
-            if occlusionMaskEnabled, let occluder {
-                clock = Date()
-                // Measured on the original frame: the swapped one has the face
-                // already painted over whatever was in front of it.
-                occlusionMask = try? occluder.mask(for: untouched, transform: transform,
-                                                  cropSize: swapper.cropSize)
-                timings.occlusionMilliseconds += Date().timeIntervalSince(clock) * 1000
-            }
+            clock = Date()
+            let occlusionMask = pendingMask?.wait()
+            timings.occlusionMilliseconds += Date().timeIntervalSince(clock) * 1000
+            timings.occlusionRunMilliseconds += pendingMask?.runMilliseconds ?? 0
 
             clock = Date()
             compositor.paste(patch: patch, transform: transform, into: &output,
@@ -290,6 +299,34 @@ public final class FaceSwapPipeline {
         }
         lastTimings = timings
         return output
+    }
+
+    /// A mask being computed on the occlusion queue.
+    private final class PendingMask {
+        let group = DispatchGroup()
+        var mask: [Float]?
+        var runMilliseconds: Double = 0
+
+        func wait() -> [Float]? {
+            group.wait()
+            return mask
+        }
+    }
+
+    /// Starts the occluder for one face, or returns nil when there is nothing
+    /// to run. A failed mask reads as no mask, as it always has.
+    private func startOcclusionMask(for frame: ImageBuffer, transform: Affine) -> PendingMask? {
+        guard occlusionMaskEnabled, let occluder else { return nil }
+        let cropSize = swapper.cropSize
+        let pending = PendingMask()
+        pending.group.enter()
+        occlusionQueue.async {
+            let clock = Date()
+            pending.mask = try? occluder.mask(for: frame, transform: transform, cropSize: cropSize)
+            pending.runMilliseconds = Date().timeIntervalSince(clock) * 1000
+            pending.group.leave()
+        }
+        return pending
     }
 }
 

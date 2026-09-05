@@ -79,8 +79,17 @@ public struct Tensor {
 public enum ComputeUnits: String {
     case cpuAndGPU = "CPUAndGPU"
     case all = "ALL"
+    /// The Neural Engine takes fp16 only. An fp32 model under this setting
+    /// runs entirely on the CPU, and CoreML says nothing about it: the only
+    /// evidence is the compute plan, which lists every op on the CPU device.
     case cpuAndNeuralEngine = "CPUAndNeuralEngine"
-    case cpuOnly = "CPUOnly"
+    /// CoreML's own CPU path. Slower than the GPU for every model here, but
+    /// it runs beside the GPU instead of queueing behind it: xseg measures
+    /// 44.6ms alone and adds 2.1ms to a swap running at the same time.
+    case coreMLCPU = "CPUOnly"
+    /// onnxruntime's CPU provider with no CoreML at all: the fp32 reference a
+    /// graph rewrite is checked against.
+    case cpuOnly = "OnnxRuntimeCPU"
 }
 
 /// CoreML settings that change how a compiled graph runs, rather than what it

@@ -7,15 +7,20 @@ import Foundation
 /// read fine, and the swapped face then paints straight over the hand. The only
 /// way to know is to segment which pixels in the crop are actually face.
 ///
-/// Uses DeepFaceLab's XSeg. Costs about 34ms, of which roughly 10ms is a
-/// ConvTranspose that CoreML declines and runs on the CPU.
+/// Uses DeepFaceLab's XSeg. Runs on the CPU by default, beside the swap
+/// rather than after it: 55ms there hidden under the swap costs a frame
+/// nothing, where 12ms on the GPU queued behind the swap costs it 14ms. The
+/// price is CPU load: at 14 frames a second the process goes from under half
+/// a core to about one and a half. The two paths agree to 1e-5. The Neural
+/// Engine is not an option: XSeg is fp32, and an fp16 conversion bounces 183
+/// of its ops back to the CPU.
 public final class FaceOccluder {
     private let model: OnnxModel
     private let inputName: String
     public static let size = 256
 
-    public init(modelPath: String) throws {
-        self.model = try OnnxModel(path: modelPath)
+    public init(modelPath: String, computeUnits: ComputeUnits = .coreMLCPU) throws {
+        self.model = try OnnxModel(path: modelPath, computeUnits: computeUnits)
         guard let name = model.inputNames.first else {
             throw OnnxError.runtime("occluder has no inputs")
         }

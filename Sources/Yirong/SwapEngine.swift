@@ -86,7 +86,8 @@ final class SwapEngine: ObservableObject {
     /// Stops swapping a face turned too far or partly covered, rather than
     /// producing a twisted result. Pairs with holdOnLostFace.
     /// Keeps whatever is in front of the face in front of it, instead of
-    /// painting the swap over a raised hand. Costs about 34ms.
+    /// painting the swap over a raised hand. Runs beside the swap, so it costs
+    /// the frame about nothing and the CPU about one core.
     @Published var occlusionMask = true {
         didSet {
             let enabled = occlusionMask
@@ -343,9 +344,10 @@ final class SwapEngine: ObservableObject {
 
             if Self.tracing {
                 FileHandle.standardError.write(String(
-                    format: "trace queue %5.1f detect %6.1f swap %6.1f occl %5.1f blend %6.1f render %5.1f | q %.3f deform %.4f | total %6.1f (%.1f fps)\n",
+                    format: "trace queue %5.1f detect %6.1f swap %6.1f occl %5.1f ran %5.1f blend %6.1f render %5.1f | q %.3f deform %.4f | total %6.1f (%.1f fps)\n",
                     queuedMs, timings.detectMilliseconds, timings.swapMilliseconds,
-                    timings.occlusionMilliseconds, timings.compositeMilliseconds, renderMs,
+                    timings.occlusionMilliseconds, timings.occlusionRunMilliseconds,
+                    timings.compositeMilliseconds, renderMs,
                     timings.faceQuality, timings.deformation,
                     elapsed, 1000 / max(elapsed, 0.001)
                 ).data(using: .utf8)!)
