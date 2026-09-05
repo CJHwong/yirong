@@ -322,6 +322,7 @@ final class SwapEngine: ObservableObject {
         let started = Date()
 
         work.async { [state] in
+            let queuedMs = Date().timeIntervalSince(started) * 1000
             var output = frame
             var timings = FaceSwapPipeline.Timings()
             var failure: String?
@@ -342,10 +343,10 @@ final class SwapEngine: ObservableObject {
 
             if Self.tracing {
                 FileHandle.standardError.write(String(
-                    format: "trace detect %6.1f swap %6.1f blend %6.1f | q %.3f deform %.4f dscale %.4f | total %6.1f (%.1f fps)\n",
-                    timings.detectMilliseconds, timings.swapMilliseconds,
-                    timings.compositeMilliseconds,
-                    timings.faceQuality, timings.deformation, timings.scaleChange,
+                    format: "trace queue %5.1f detect %6.1f swap %6.1f occl %5.1f blend %6.1f render %5.1f | q %.3f deform %.4f | total %6.1f (%.1f fps)\n",
+                    queuedMs, timings.detectMilliseconds, timings.swapMilliseconds,
+                    timings.occlusionMilliseconds, timings.compositeMilliseconds, renderMs,
+                    timings.faceQuality, timings.deformation,
                     elapsed, 1000 / max(elapsed, 0.001)
                 ).data(using: .utf8)!)
             }

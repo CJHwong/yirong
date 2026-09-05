@@ -11,6 +11,8 @@ struct ContentView: View {
     @StateObject private var recorder = Recorder()
     @State private var camera = CameraController()
     @State private var window = WindowSource()
+    /// Set by YR_FRAMES. Held so the timer keeps running.
+    @State private var replay: ReplaySource?
     @State private var devices: [AVCaptureDevice] = []
     @State private var selectedSource: FrameSourceID = .none
     /// What to go back to when the window picker is dismissed with nothing
@@ -503,11 +505,24 @@ struct ContentView: View {
         // Both run on the source's own queue: the guard keeps discarded frames
         // from costing a copy, and processing hands straight to the pipeline
         // queue without a main-actor round trip.
-        for source in [camera as FrameSource, window as FrameSource] {
+        var sources: [FrameSource] = [camera, window]
+        // Replaying a folder needs no camera permission and no one in front of
+        // the lens, which is the only way to profile the app itself on a
+        // machine where neither is available.
+        if let folder = ProcessInfo.processInfo.environment["YR_FRAMES"] {
+            guard let source = ReplaySource(directory: folder) else {
+                sourceError = "YR_FRAMES: no images in \(folder)"
+                return
+            }
+            replay = source
+            sources.append(source)
+        }
+        for source in sources {
             source.shouldProcess = { engine.beginFrameIfIdle() }
             source.onFrame = { frame in engine.process(frame: frame) }
             source.didDiscard = { engine.discardFrame() }
         }
+        if replay != nil { return }
         window.onStart = {
             Task { @MainActor in
                 camera.stop()
