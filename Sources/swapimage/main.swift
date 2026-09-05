@@ -39,7 +39,7 @@ do {
     if arguments.contains("--occlusion") {
         pipeline.occlusionMaskEnabled = true
         pipeline.attach(occluder: try FaceOccluder(
-            modelPath: root.appendingPathComponent("Models/xseg_1_b1.onnx").path))
+            modelPath: root.appendingPathComponent("Models").appendingPathComponent(ModelCatalog.occluderFile).path))
     }
     if let index = arguments.firstIndex(of: "--colour"), index + 1 < arguments.count {
         pipeline.colourMatch = Float(arguments[index + 1]) ?? 0.6

@@ -46,7 +46,7 @@ do {
     if arguments.contains("--occlusion") {
         pipeline.occlusionMaskEnabled = true
         pipeline.attach(occluder: try FaceOccluder(
-            modelPath: models.appendingPathComponent("xseg_1_b1.onnx").path))
+            modelPath: models.appendingPathComponent(ModelCatalog.occluderFile).path))
     }
     if arguments.contains("--mouth-mask") {
         pipeline.mouthMaskEnabled = true

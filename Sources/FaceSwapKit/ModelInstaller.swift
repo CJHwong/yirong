@@ -126,6 +126,14 @@ public final class ModelInstaller: NSObject, @unchecked Sendable {
             try ModelShapePinner.pin(modelAt: raw, to: installed, inputShapes: shapes)
         case .pinBatch:
             try ModelShapePinner.pin(modelAt: raw, to: installed, pinBatchToOne: true)
+        case .pinBatchThenCropPads:
+            // Two edits, so the pinned form lands beside the download rather
+            // than in the models directory, where a half-prepared file would
+            // read as installed.
+            let pinned = scratch.appendingPathComponent("pinned-" + entry.fileName)
+            try? FileManager.default.removeItem(at: pinned)
+            try ModelShapePinner.pin(modelAt: raw, to: pinned, pinBatchToOne: true)
+            try ConvTransposeCropRewriter.rewrite(modelAt: pinned, to: installed)
         case .embeddingMap:
             break
         }

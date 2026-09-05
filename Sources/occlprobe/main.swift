@@ -11,7 +11,7 @@ let models = ProcessInfo.processInfo.environment["YR_MODELS"].map { URL(fileURLW
 
 do {
     let detector = try FaceDetector(modelPath: models.appendingPathComponent("det_10g_640.onnx").path)
-    let occluder = try FaceOccluder(modelPath: models.appendingPathComponent("xseg_1_b1.onnx").path)
+    let occluder = try FaceOccluder(modelPath: models.appendingPathComponent(ModelCatalog.occluderFile).path)
     let spec = SwapModelSpec.inswapper128
 
     for path in CommandLine.arguments.dropFirst() {

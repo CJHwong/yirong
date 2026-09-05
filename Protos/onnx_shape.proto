@@ -1,9 +1,9 @@
 syntax = "proto3";
 package onnx;
 
-// A deliberately partial view of the ONNX schema: only the path from the model
-// down to a graph input's dimensions, which is all that needs editing to pin a
-// dynamic shape.
+// A deliberately partial view of the ONNX schema: the path down to a graph
+// input's dimensions, and enough of a node to retarget one operator's padding.
+// Those are the only edits a downloaded model needs.
 //
 // Everything else in the file, including every weight, arrives as unknown
 // fields and is written back untouched. SwiftProtobuf preserves those, so a
@@ -39,8 +39,7 @@ message ValueInfoProto {
 }
 
 // Enough of a tensor to read inswapper's projection matrix out of the
-// initialisers. Weights of models that are only being reshaped still
-// round-trip as unknown fields, since GraphProto.node is not modelled.
+// initialisers, and to write the constant bounds a Slice node needs.
 message TensorProto {
   repeated int64 dims = 1;
   int32 data_type = 2;
@@ -49,8 +48,25 @@ message TensorProto {
   repeated float float_data = 4 [packed = true];
 }
 
+// Only the attribute fields an edit reaches. An attribute carries its own type
+// tag in field 20, which is not modelled here: reading and rewriting `ints`
+// leaves the tag in the unknown fields, so it is written back unchanged.
+message AttributeProto {
+  string name = 1;
+  repeated int64 ints = 8 [packed = true];
+}
+
+message NodeProto {
+  repeated string input = 1;
+  repeated string output = 2;
+  string name = 3;
+  string op_type = 4;
+  repeated AttributeProto attribute = 5;
+  string domain = 7;
+}
+
 message GraphProto {
-  // Nodes are left out on purpose; they round-trip untouched.
+  repeated NodeProto node = 1;
   string name = 2;
   repeated TensorProto initializer = 5;
   repeated ValueInfoProto input = 11;

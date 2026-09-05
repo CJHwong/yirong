@@ -18,6 +18,8 @@ public enum ModelCatalog {
         case none
         case pinInputs([String: [Int64]])
         case pinBatch
+        /// Pin the batch, then rewrite the ConvTranspose padding CoreML rejects.
+        case pinBatchThenCropPads
         /// Read inswapper's projection matrix out of another installed model.
         case embeddingMap(from: String)
     }
@@ -53,6 +55,12 @@ public enum ModelCatalog {
     static let buffaloArchive = URL(
         string: "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip")!
 
+    /// Installed names that other code has to reach by hand. A name repeated at
+    /// the call sites goes stale the moment a preparation changes, so the
+    /// catalogue owns it and everyone else asks.
+    public static let occluderFile = "xseg_1_b1_coreml.onnx"
+    public static let landmarksFile = "2d106det_192.onnx"
+
     public static let entries: [Entry] = [
         Entry(id: "detector", fileName: "det_10g_640.onnx",
               source: .archiveMember(archive: buffaloArchive, member: "det_10g.onnx"),
@@ -66,7 +74,7 @@ public enum ModelCatalog {
               purpose: "Turns a face into the identity the swapper needs",
               licence: "InsightFace · non-commercial", required: true),
 
-        Entry(id: "landmarks", fileName: "2d106det_192.onnx",
+        Entry(id: "landmarks", fileName: landmarksFile,
               source: .archiveMember(archive: buffaloArchive, member: "2d106det.onnx"),
               preparation: .pinBatch,
               purpose: "Dense landmarks, for the mouth mask",
@@ -84,9 +92,12 @@ public enum ModelCatalog {
               purpose: "The swapper's own projection matrix",
               licence: "InsightFace · non-commercial", required: true),
 
-        Entry(id: "occluder", fileName: "xseg_1_b1.onnx",
+        // The name records both preparations: batch pinned to one, and the
+        // padding rewritten so CoreML compiles the graph in a single piece
+        // rather than seven. See ConvTransposeCropRewriter.
+        Entry(id: "occluder", fileName: occluderFile,
               source: .file(facefusion("models-3.1.0", "xseg_1.onnx")),
-              preparation: .pinBatch,
+              preparation: .pinBatchThenCropPads,
               purpose: "Finds what is in front of the face",
               licence: "DeepFaceLab · GPL-3.0", required: false),
 
@@ -102,6 +113,23 @@ public enum ModelCatalog {
               purpose: "Restores detail when exporting a file",
               licence: "TencentARC · Apache-2.0", required: false),
     ]
+
+    /// Files an older version installed that nothing reads any more.
+    ///
+    /// A superseded model is not small, and leaving it behind means every
+    /// upgrade adds another one. The name is the whole record of what a file
+    /// was prepared for, so a changed preparation always means a changed name.
+    public static let superseded = ["xseg_1_b1.onnx"]
+
+    /// Deletes superseded files. Returns what it removed.
+    @discardableResult
+    public static func removeSuperseded(in directory: URL) -> [String] {
+        superseded.filter { name in
+            let path = directory.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath: path.path) else { return false }
+            return (try? FileManager.default.removeItem(at: path)) != nil
+        }
+    }
 
     public static func missing(in directory: URL, requiredOnly: Bool = false) -> [Entry] {
         entries.filter { entry in

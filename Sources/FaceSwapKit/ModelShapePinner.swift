@@ -110,3 +110,105 @@ public enum EmbeddingMapExtractor {
         return values.count
     }
 }
+
+/// Turns a ConvTranspose's asymmetric padding into an explicit crop.
+///
+/// CoreML refuses a ConvTranspose whose pad values differ, so XSeg's six
+/// `[0, 0, 1, 1]` nodes cut its graph into seven partitions. Six of 386 nodes
+/// land on the CPU and every boundary copies tensors across, which costs three
+/// times the model's own runtime: 36ms against 12ms once the graph is whole.
+///
+/// Padding on a ConvTranspose crops the output rather than growing it, so
+/// dropping the pads and slicing the same rows and columns away afterwards is
+/// the same arithmetic. Verified bit-identical on the CPU provider, and to
+/// 1.6e-6 through CoreML, which is fp16 rounding.
+public enum ConvTransposeCropRewriter {
+    /// Rewrites every ConvTranspose that CoreML would reject. Returns how many
+    /// were changed, so a caller can tell a rewritten model from an untouched
+    /// one.
+    ///
+    /// Only trailing padding is handled. A node that pads its leading edge
+    /// would need the crop to start at an offset, and no model here does that,
+    /// so such a node is left alone and merely stays slow.
+    @discardableResult
+    public static func rewrite(modelAt source: URL, to destination: URL) throws -> Int {
+        var model: Onnx_ModelProto
+        do {
+            model = try Onnx_ModelProto(serializedBytes: try Data(contentsOf: source))
+        } catch {
+            throw ModelShapePinner.PinError.unreadable(source.path)
+        }
+
+        var rewritten: [(position: Int, crop: Onnx_NodeProto)] = []
+        for index in model.graph.node.indices {
+            guard model.graph.node[index].opType == "ConvTranspose",
+                  let attribute = model.graph.node[index].attribute
+                    .firstIndex(where: { $0.name == "pads" })
+            else { continue }
+
+            let pads = model.graph.node[index].attribute[attribute].ints
+            guard let trailing = cropTrailingPads(pads) else { continue }
+
+            // The node keeps its name and its output name. What it produces
+            // before the crop gets a new name, which the crop consumes.
+            let produced = model.graph.node[index].output[0]
+            let full = produced + "_uncropped"
+            model.graph.node[index].output[0] = full
+            model.graph.node[index].attribute[attribute].ints =
+                [Int64](repeating: 0, count: pads.count)
+
+            // Negative bounds count back from the end, so the crop needs no
+            // knowledge of the tensor's size. Inferring that size here would
+            // mean propagating shapes through the whole graph.
+            let axes = (0..<trailing.count).map { Int64($0) + 2 }
+            let bounds = [
+                constant(named: produced + "_start", values: [Int64](repeating: 0, count: trailing.count)),
+                constant(named: produced + "_end", values: trailing.map { -$0 }),
+                constant(named: produced + "_axes", values: axes),
+            ]
+            model.graph.initializer.append(contentsOf: bounds)
+
+            var crop = Onnx_NodeProto()
+            crop.name = produced + "_crop"
+            crop.opType = "Slice"
+            crop.input = [full] + bounds.map(\.name)
+            crop.output = [produced]
+            rewritten.append((index, crop))
+        }
+
+        guard !rewritten.isEmpty else { return 0 }
+        // Inserting shifts everything after it, so the later positions go first.
+        for (position, crop) in rewritten.reversed() {
+            model.graph.node.insert(crop, at: position + 1)
+        }
+        try model.serializedData().write(to: destination)
+        return rewritten.count
+    }
+
+    /// The trailing pads of a node worth rewriting, or nil to leave it alone.
+    ///
+    /// `pads` is every leading edge and then every trailing one, so a 2D node
+    /// reads `[top, left, bottom, right]`.
+    private static func cropTrailingPads(_ pads: [Int64]) -> [Int64]? {
+        guard pads.count >= 2, pads.count % 2 == 0 else { return nil }
+        let half = pads.count / 2
+        let leading = Array(pads[..<half])
+        let trailing = Array(pads[half...])
+
+        // CoreML accepts a node whose pads all match, so there is nothing to win.
+        guard Set(pads).count > 1 else { return nil }
+        // A leading pad would shift where the crop starts, and a zero trailing
+        // pad would make a negative bound select nothing.
+        guard leading.allSatisfy({ $0 == 0 }), trailing.allSatisfy({ $0 > 0 }) else { return nil }
+        return trailing
+    }
+
+    private static func constant(named name: String, values: [Int64]) -> Onnx_TensorProto {
+        var tensor = Onnx_TensorProto()
+        tensor.name = name
+        tensor.dims = [Int64(values.count)]
+        tensor.dataType = 7  // INT64
+        tensor.rawData = values.withUnsafeBufferPointer { Data(buffer: $0) }
+        return tensor
+    }
+}

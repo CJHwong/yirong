@@ -57,7 +57,7 @@ final class ExportController: ObservableObject {
                 pipeline.occlusionMaskEnabled = settings.occlusion
                 if settings.occlusion {
                     if let occluder = try? FaceOccluder(
-                        modelPath: modelsDirectory.appendingPathComponent("xseg_1_b1.onnx").path) {
+                        modelPath: modelsDirectory.appendingPathComponent(ModelCatalog.occluderFile).path) {
                         pipeline.attach(occluder: occluder)
                     }
                 }

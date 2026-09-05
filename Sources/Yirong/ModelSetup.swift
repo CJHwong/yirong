@@ -37,6 +37,12 @@ final class ModelSetup: ObservableObject {
         guard !started else { return }
         started = true
 
+        // A model prepared a different way gets a different name, so the old
+        // file is 67MB nothing reads. Removing it here rather than after the
+        // replacement arrives costs nothing: the feature is already waiting on
+        // the new name either way.
+        ModelCatalog.removeSuperseded(in: directory)
+
         if ModelCatalog.missing(in: directory, requiredOnly: true).isEmpty {
             canStart = true
             phase = .ready

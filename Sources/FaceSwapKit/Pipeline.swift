@@ -57,8 +57,8 @@ public final class FaceSwapPipeline {
 
     /// Paths for the models that are not needed to render the first swap.
     public func deferredModelPaths() -> (occluder: String, landmarks: String) {
-        (modelsDirectory.appendingPathComponent("xseg_1_b1.onnx").path,
-         modelsDirectory.appendingPathComponent("2d106det_192.onnx").path)
+        (modelsDirectory.appendingPathComponent(ModelCatalog.occluderFile).path,
+         modelsDirectory.appendingPathComponent(ModelCatalog.landmarksFile).path)
     }
 
     /// Skips the swap when the face is turned too far, partly covered, or has
