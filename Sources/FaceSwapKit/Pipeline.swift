@@ -199,8 +199,19 @@ public final class FaceSwapPipeline {
     /// Swaps every detected face in `frame`. Returns the frame untouched when
     /// no source has been set or no face is found.
     public func process(_ frame: ImageBuffer, allFaces: Bool = false) throws -> ImageBuffer {
-        guard let sourceEmbedding else { return frame }
+        let swapped = try swapStage(frame, allFaces: allFaces)
+        let result = try swapped.composite(into: frame)
+        lastTimings = result.timings
+        return result.image
+    }
+
+    /// Stage one: everything up to the paste. Detects, judges, swaps and
+    /// masks, and returns what the paste needs. Live use runs this on one
+    /// queue and `SwappedFrame.composite` on another, so the GPU starts the
+    /// next frame while the CPU is still painting this one.
+    public func swapStage(_ frame: ImageBuffer, allFaces: Bool = false) throws -> SwappedFrame {
         var timings = Timings()
+        guard let sourceEmbedding else { return handoff(faces: [], timings: timings) }
 
         let shouldDetect = detectionInterval <= 1 || frameIndex % detectionInterval == 0
         frameIndex &+= 1
@@ -213,10 +224,7 @@ public final class FaceSwapPipeline {
             faces = tracker.faces
         }
         timings.detectMilliseconds = Date().timeIntervalSince(clock) * 1000
-        guard !faces.isEmpty else {
-            lastTimings = timings
-            return frame
-        }
+        guard !faces.isEmpty else { return handoff(faces: [], timings: timings) }
 
         let targets = allFaces ? faces : [faces.max(by: { $0.box.area < $1.box.area })!]
 
@@ -228,8 +236,7 @@ public final class FaceSwapPipeline {
         // from last frame, uncovering pixels it used to hide.
         if skipsPoorFaces,
            tracker.deformation > maximumDeformation || tracker.scaleChange > maximumScaleChange {
-            lastTimings = timings
-            return frame
+            return handoff(faces: [], timings: timings)
         }
 
         if let primary = targets.first {
@@ -238,18 +245,17 @@ public final class FaceSwapPipeline {
             let usable = qualityGate.accept(quality.confidence)
             timings.faceQuality = qualityGate.smoothedScore
             if skipsPoorFaces && !usable {
-                lastTimings = timings
-                return frame
+                return handoff(faces: [], timings: timings)
             }
         }
-        var output = frame
-        let untouched = frame
+
+        var swapped: [SwappedFrame.SwappedFace] = []
         for target in targets {
             // Measured on the original frame: the swapped one has the face
             // already painted over whatever was in front of it. The swap
             // recomputes this same alignment; it costs microseconds.
             let transform = similarityTransform(from: target.landmarks, to: swapper.spec.template)
-            let pendingMask = startOcclusionMask(for: untouched, transform: transform)
+            let pendingMask = startOcclusionMask(for: frame, transform: transform)
 
             clock = Date()
             var (patch, _) = try swapper.swap(
@@ -271,34 +277,22 @@ public final class FaceSwapPipeline {
             timings.occlusionMilliseconds += Date().timeIntervalSince(clock) * 1000
             timings.occlusionRunMilliseconds += pendingMask?.runMilliseconds ?? 0
 
-            clock = Date()
-            compositor.paste(patch: patch, transform: transform, into: &output,
-                             blend: max(min(opacity, 1), 0),
-                             occlusion: occlusionMask,
-                             occlusionSize: occlusionMask == nil ? 0 : FaceOccluder.size)
-
-            if mouthMaskEnabled, let landmarkDetector {
-                // Landmarks come from the original frame: the swapped face has
-                // the source's mouth, which is the thing being replaced.
-                if let points = try? landmarkDetector.landmarks(for: target, in: untouched) {
-                    mouthMask.restore(from: untouched, into: &output, landmarks: points)
-                }
-            }
-            timings.compositeMilliseconds += Date().timeIntervalSince(clock) * 1000
-            timings.facesSwapped += 1
-
-            if let enhancer, let enhancerCompositor {
-                clock = Date()
-                // Restore from the composited frame, not the raw patch, so the
-                // model sees what is actually on screen at its own 512 crop.
-                let (restored, restoreTransform) = try enhancer.enhance(face: target, in: output)
-                enhancerCompositor.paste(patch: restored, transform: restoreTransform,
-                                         into: &output, blend: enhancerBlend)
-                timings.enhanceMilliseconds += Date().timeIntervalSince(clock) * 1000
-            }
+            swapped.append(SwappedFrame.SwappedFace(
+                patch: patch, transform: transform, occlusion: occlusionMask, target: target))
         }
-        lastTimings = timings
-        return output
+        timings.facesSwapped = swapped.count
+        return handoff(faces: swapped, timings: timings)
+    }
+
+    /// Snapshots what the paste reads. Settings are written on the queue that
+    /// runs stage one, so this is the one moment reading them cannot race.
+    private func handoff(faces: [SwappedFrame.SwappedFace], timings: Timings) -> SwappedFrame {
+        SwappedFrame(
+            faces: faces, timings: timings, compositor: compositor, opacity: opacity,
+            mouth: mouthMaskEnabled ? landmarkDetector.map { (mask: mouthMask, detector: $0) } : nil,
+            restoration: enhancer.flatMap { model in
+                enhancerCompositor.map { (enhancer: model, compositor: $0, blend: enhancerBlend) }
+            })
     }
 
     /// A mask being computed on the occlusion queue.
@@ -327,6 +321,71 @@ public final class FaceSwapPipeline {
             pending.group.leave()
         }
         return pending
+    }
+}
+
+/// What stage one hands to stage two: the swapped faces and a snapshot of
+/// the settings the paste reads. It holds no reference back to the pipeline,
+/// which by the time this is painted is already on the next frame.
+public struct SwappedFrame {
+    public struct SwappedFace {
+        public var patch: ImageBuffer
+        public var transform: Affine
+        public var occlusion: [Float]?
+        public var target: Face
+
+        public init(patch: ImageBuffer, transform: Affine, occlusion: [Float]?, target: Face) {
+            self.patch = patch
+            self.transform = transform
+            self.occlusion = occlusion
+            self.target = target
+        }
+    }
+
+    public var faces: [SwappedFace]
+    public var timings: FaceSwapPipeline.Timings
+    var compositor: Compositor
+    var opacity: Float
+    var mouth: (mask: MouthMask, detector: LandmarkDetector)?
+    var restoration: (enhancer: FaceEnhancer, compositor: Compositor, blend: Float)?
+
+    /// Stage two. Paints every face onto `frame`, which must be the frame they
+    /// were swapped from, and returns it with the timings completed.
+    public func composite(into frame: ImageBuffer) throws
+        -> (image: ImageBuffer, timings: FaceSwapPipeline.Timings)
+    {
+        var output = frame
+        var timings = self.timings
+        for face in faces {
+            var clock = Date()
+            compositor.paste(patch: face.patch, transform: face.transform, into: &output,
+                             blend: max(min(opacity, 1), 0),
+                             occlusion: face.occlusion,
+                             occlusionSize: face.occlusion == nil ? 0 : FaceOccluder.size)
+            restoreMouth(of: face, from: frame, into: &output)
+            timings.compositeMilliseconds += Date().timeIntervalSince(clock) * 1000
+
+            guard let restoration else { continue }
+            clock = Date()
+            // Restore from the composited frame, not the raw patch, so the
+            // model sees what is actually on screen at its own 512 crop.
+            let (restored, restoreTransform) = try restoration.enhancer.enhance(
+                face: face.target, in: output)
+            restoration.compositor.paste(patch: restored, transform: restoreTransform,
+                                         into: &output, blend: restoration.blend)
+            timings.enhanceMilliseconds += Date().timeIntervalSince(clock) * 1000
+        }
+        return (output, timings)
+    }
+
+    /// Landmarks come from the original frame: the swapped face has the
+    /// source's mouth, which is the thing being replaced.
+    private func restoreMouth(of face: SwappedFace, from frame: ImageBuffer,
+                              into output: inout ImageBuffer) {
+        guard let mouth,
+              let points = try? mouth.detector.landmarks(for: face.target, in: frame)
+        else { return }
+        mouth.mask.restore(from: frame, into: &output, landmarks: points)
     }
 }
 

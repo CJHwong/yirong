@@ -518,9 +518,8 @@ struct ContentView: View {
             sources.append(source)
         }
         for source in sources {
-            source.shouldProcess = { engine.beginFrameIfIdle() }
+            source.shouldProcess = { engine.canAcceptFrame() }
             source.onFrame = { frame in engine.process(frame: frame) }
-            source.didDiscard = { engine.discardFrame() }
         }
         if replay != nil { return }
         window.onStart = {

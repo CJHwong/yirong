@@ -3,26 +3,50 @@ import CoreGraphics
 import Combine
 import FaceSwapKit
 
-/// Pipeline plus the flags the capture queue needs, kept off the main actor.
+/// A frame and when it arrived, so the trace can report latency.
+private struct ArrivedFrame {
+    let image: ImageBuffer
+    let arrivedAt: Date
+}
+
+/// What stage one hands to stage two.
+private struct StageOneResult {
+    let frame: ArrivedFrame
+    let swapped: SwappedFrame?
+    let failure: String?
+    let wanted: Bool
+    let waitedMs: Double
+    let stageOneMs: Double
+}
+
+/// Pipeline plus the queue state the capture queue needs, kept off the main
+/// actor.
 ///
-/// The camera delivers 30 frames a second while a swap takes about 100ms, so
-/// most frames must be discarded. The discard decision has to happen on the
-/// capture queue before the pixel buffer is copied: converting a 3.7MB frame
-/// and hopping it to the main actor only to drop it there wastes most of the
-/// budget, which is what limited an earlier version to 3.6 fps.
+/// The camera delivers 30 frames a second while a swap takes about 70ms, so
+/// most frames never run. Each is converted on the capture queue and offered;
+/// one waits, and a newer arrival replaces it. An earlier version hopped every
+/// frame to the main actor before deciding, which limited it to 3.6 fps.
 private final class EngineState: @unchecked Sendable {
     private let lock = NSLock()
-    private var busy = false
 
     var pipeline: FaceSwapPipeline?
 
+    /// The single frame waiting for stage one. A newer arrival replaces it: a
+    /// frame that never started is worth nothing, and the one that starts
+    /// when the swap frees should be the freshest there is. Without this slot
+    /// the swap would sit idle until the camera's next frame, which at 30
+    /// frames a second is up to 33ms of every frame.
+    private var waiting: ArrivedFrame?
+    private var stageOneBusy = false
+    /// Frames past the swap and not yet on screen. Stage two takes a few
+    /// milliseconds, so this rarely reaches two; if it does, the pipeline is
+    /// backed up and new frames are refused.
+    private var inStageTwo = 0
+
     private var latest: ImageBuffer?
     /// The most recent camera frame, before any swapping. Kept under the same
-    /// lock as the busy flag, since the capture queue writes it while the main
-    /// actor may be reading it.
-    func remember(frame: ImageBuffer) {
-        lock.lock(); latest = frame; lock.unlock()
-    }
+    /// lock as the queue state, since the capture queue writes it while the
+    /// main actor may be reading it.
     func latestFrame() -> ImageBuffer? {
         lock.lock(); defer { lock.unlock() }
         return latest
@@ -31,17 +55,37 @@ private final class EngineState: @unchecked Sendable {
     private var _sourceLoaded = false
     private var _allFaces = false
 
-    /// Claims the pipeline for one frame. False means a frame is still running.
-    func beginFrame() -> Bool {
+    /// Whether there is room for another frame.
+    func canAcceptFrame() -> Bool {
         lock.lock(); defer { lock.unlock() }
-        if busy { return false }
-        busy = true
+        return inStageTwo < 2
+    }
+
+    /// Puts a frame in the waiting slot. Returns true when stage one is idle
+    /// and the caller should start it.
+    func offer(_ frame: ArrivedFrame) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        latest = frame.image
+        waiting = frame
+        if stageOneBusy { return false }
+        stageOneBusy = true
         return true
     }
 
-    func endFrame() {
-        lock.lock(); busy = false; lock.unlock()
+    /// The next frame for stage one. Nil means none is waiting, and stage one
+    /// is idle from this moment on.
+    func takeWaiting() -> ArrivedFrame? {
+        lock.lock(); defer { lock.unlock() }
+        guard let frame = waiting else {
+            stageOneBusy = false
+            return nil
+        }
+        waiting = nil
+        return frame
     }
+
+    func enterStageTwo() { lock.lock(); inStageTwo += 1; lock.unlock() }
+    func leaveStageTwo() { lock.lock(); inStageTwo -= 1; lock.unlock() }
 
     var settings: (swap: Bool, allFaces: Bool) {
         lock.lock(); defer { lock.unlock() }
@@ -179,11 +223,17 @@ final class SwapEngine: ObservableObject {
     }
 
     private nonisolated let state = EngineState()
+    /// Stage one: detect and swap. Settings are written here too, between
+    /// frames, so stage one reads them without a race.
     private nonisolated let work = DispatchQueue(label: "swap.pipeline", qos: .userInitiated)
+    /// Stage two: paint, render and present. A frame reaches it after the
+    /// swap, and runs while stage one is already on the next frame.
+    private nonisolated let composite = DispatchQueue(label: "swap.composite", qos: .userInitiated)
+    private nonisolated static let traceStart = Date()
     /// Separate from `work` so compiling the optional models does not sit in
     /// front of a frame waiting to be processed.
     private nonisolated let deferredLoading = DispatchQueue(label: "swap.deferred", qos: .utility)
-    private var recentFrameTimes: [Double] = []
+    private var recentPresents: [Date] = []
 
     private func selectModel(_ id: String) {
         guard let spec = SwapModelSpec.all.first(where: { $0.id == id }) else { return }
@@ -308,63 +358,86 @@ final class SwapEngine: ObservableObject {
     }
 
     /// Called from the capture queue before any pixel copying happens.
-    nonisolated func beginFrameIfIdle() -> Bool { state.beginFrame() }
+    nonisolated func canAcceptFrame() -> Bool { state.canAcceptFrame() }
 
-    /// Gives back a claim taken by `beginFrameIfIdle` for a frame that never
-    /// reached `process`.
-    nonisolated func discardFrame() { state.endFrame() }
-
-    /// Called from the capture queue with a claimed frame.
+    /// Called from the capture queue with a converted frame.
     nonisolated func process(frame: ImageBuffer) {
-        // Kept unswapped: a photograph of yourself is the point, and the
-        // swapped image would make a nonsense source.
-        state.remember(frame: frame)
+        guard state.offer(ArrivedFrame(image: frame, arrivedAt: Date())) else { return }
+        work.async { self.runStageOne() }
+    }
+
+    /// Stage one, on `work`: detect and swap one frame, then queue itself
+    /// again for the next. One frame per block rather than a loop, because
+    /// settings writes and the deferred models arrive on this same queue:
+    /// a loop that never found the slot empty would starve them for good.
+    private nonisolated func runStageOne() {
+        guard let frame = state.takeWaiting() else { return }
         let (shouldSwap, everyFace) = state.settings
         let started = Date()
-
-        work.async { [state] in
-            let queuedMs = Date().timeIntervalSince(started) * 1000
-            var output = frame
-            var timings = FaceSwapPipeline.Timings()
-            var failure: String?
-
-            if shouldSwap, let pipeline = state.pipeline {
-                do {
-                    output = try pipeline.process(frame, allFaces: everyFace)
-                    timings = pipeline.lastTimings
-                } catch {
-                    failure = String(format: String(localized: "status.frameFailed"), "\(error)")
-                }
+        var swapped: SwappedFrame?
+        var failure: String?
+        if shouldSwap, let pipeline = state.pipeline {
+            do {
+                swapped = try pipeline.swapStage(frame.image, allFaces: everyFace)
+            } catch {
+                failure = String(format: String(localized: "status.frameFailed"), "\(error)")
             }
-            let renderStart = Date()
-            let image = output.makeCGImage()
-            let renderMs = Date().timeIntervalSince(renderStart) * 1000
-            let elapsed = Date().timeIntervalSince(started) * 1000
-            state.endFrame()
+        }
+        let result = StageOneResult(
+            frame: frame, swapped: swapped, failure: failure, wanted: shouldSwap,
+            waitedMs: started.timeIntervalSince(frame.arrivedAt) * 1000,
+            stageOneMs: Date().timeIntervalSince(started) * 1000)
+        state.enterStageTwo()
+        composite.async { self.runStageTwo(result) }
+        work.async { self.runStageOne() }
+    }
 
-            if Self.tracing {
-                FileHandle.standardError.write(String(
-                    format: "trace queue %5.1f detect %6.1f swap %6.1f occl %5.1f ran %5.1f blend %6.1f render %5.1f | q %.3f deform %.4f | total %6.1f (%.1f fps)\n",
-                    queuedMs, timings.detectMilliseconds, timings.swapMilliseconds,
-                    timings.occlusionMilliseconds, timings.occlusionRunMilliseconds,
-                    timings.compositeMilliseconds, renderMs,
-                    timings.faceQuality, timings.deformation,
-                    elapsed, 1000 / max(elapsed, 0.001)
-                ).data(using: .utf8)!)
+    /// Stage two, on `composite`: paint, render and present. One frame at a
+    /// time in arrival order, which the hold-frame logic depends on.
+    private nonisolated func runStageTwo(_ stage: StageOneResult) {
+        let started = Date()
+        var output = stage.frame.image
+        var timings = stage.swapped?.timings ?? FaceSwapPipeline.Timings()
+        var failure = stage.failure
+        if let swapped = stage.swapped {
+            do {
+                let painted = try swapped.composite(into: stage.frame.image)
+                output = painted.image
+                timings = painted.timings
+            } catch {
+                failure = String(format: String(localized: "status.frameFailed"), "\(error)")
             }
+        }
+        let renderStart = Date()
+        let image = output.makeCGImage()
+        let renderMs = Date().timeIntervalSince(renderStart) * 1000
+        let stageTwoMs = Date().timeIntervalSince(started) * 1000
+        state.leaveStageTwo()
+        let latencyMs = Date().timeIntervalSince(stage.frame.arrivedAt) * 1000
 
-            Task { @MainActor in
-                self.present(image: image, swapped: timings.facesSwapped > 0, wanted: shouldSwap)
-                self.lastTimings = timings
-                self.recordFrame(milliseconds: elapsed)
-                if let failure {
-                    self.status = failure
-                } else if shouldSwap, timings.totalMilliseconds > 0 {
-                    self.status = String(
-                        format: "detect %.0f ms · swap %.0f ms · blend %.0f ms",
-                        timings.detectMilliseconds, timings.swapMilliseconds,
-                        timings.compositeMilliseconds)
-                }
+        if Self.tracing {
+            FileHandle.standardError.write(String(
+                format: "trace t %8.1f wait %5.1f detect %6.1f swap %6.1f occl %5.1f ran %5.1f blend %6.1f render %5.1f | q %.3f deform %.4f | stage1 %6.1f stage2 %5.1f latency %6.1f\n",
+                Date().timeIntervalSince(Self.traceStart) * 1000, stage.waitedMs,
+                timings.detectMilliseconds, timings.swapMilliseconds,
+                timings.occlusionMilliseconds, timings.occlusionRunMilliseconds,
+                timings.compositeMilliseconds, renderMs,
+                timings.faceQuality, timings.deformation,
+                stage.stageOneMs, stageTwoMs, latencyMs
+            ).data(using: .utf8)!)
+        }
+
+        Task { @MainActor in
+            self.present(image: image, swapped: timings.facesSwapped > 0, wanted: stage.wanted)
+            self.lastTimings = timings
+            self.recordPresented()
+            if let failure {
+                self.status = failure
+            } else if stage.wanted, timings.totalMilliseconds > 0 {
+                self.status = String(
+                    format: "detect %.0f ms · swap %.0f ms · blend %.0f ms",
+                    timings.detectMilliseconds, timings.swapMilliseconds,
+                    timings.compositeMilliseconds)
             }
         }
     }
@@ -390,10 +463,15 @@ final class SwapEngine: ObservableObject {
         previewImage = held
     }
 
-    private func recordFrame(milliseconds: Double) {
-        recentFrameTimes.append(milliseconds)
-        if recentFrameTimes.count > 20 { recentFrameTimes.removeFirst() }
-        let mean = recentFrameTimes.reduce(0, +) / Double(recentFrameTimes.count)
-        framesPerSecond = mean > 0 ? 1000 / mean : 0
+    /// Frames reaching the screen per second, over the last twenty. Measured
+    /// on the clock rather than from each frame's own time: with two frames
+    /// in flight the two are no longer the same thing.
+    private func recordPresented() {
+        recentPresents.append(Date())
+        if recentPresents.count > 20 { recentPresents.removeFirst() }
+        guard let first = recentPresents.first, let last = recentPresents.last,
+              recentPresents.count > 1 else { return }
+        let seconds = last.timeIntervalSince(first)
+        framesPerSecond = seconds > 0 ? Double(recentPresents.count - 1) / seconds : 0
     }
 }
