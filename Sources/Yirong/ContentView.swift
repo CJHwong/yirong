@@ -191,17 +191,8 @@ struct ContentView: View {
         // the window buttons. The camera belongs in the inspector anyway, since
         // it is picked once rather than adjusted.
         ToolbarItemGroup {
-            Button(action: chooseSource) {
-                Label("Add Face", systemImage: "photo.badge.plus")
-            }
-            .help("Add a face from a photo on disk (\u{2318}O)")
-
-            Button(action: takePhoto) {
-                Label("Take Photo", systemImage: "camera")
-            }
-            .disabled(engine.previewImage == nil || countdown != nil)
-            .help("Take a face with the camera, after counting down from three (\u{2318}\u{21E7}P)")
-
+            // Adding a face lives in the gallery, next to the faces it joins.
+            // The menu keeps the shortcuts.
             Toggle(isOn: $engine.swapEnabled) {
                 Label(engine.swapEnabled ? "Swapping" : "Swap Off",
                       systemImage: engine.swapEnabled ? "person.fill.checkmark" : "person.slash")
@@ -265,12 +256,22 @@ struct ContentView: View {
 
             Section("Source Face") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 8)], spacing: 8) {
+                    // Ahead of the faces, because an empty-looking gallery is
+                    // exactly when someone needs them and the toolbar is the
+                    // last place they look.
+                    actionTile("photo.badge.plus",
+                               "Add a face from a photo on disk (\u{2318}O)",
+                               action: chooseSource)
+                    actionTile("camera",
+                               "Take a face with the camera, after counting down from three (\u{2318}\u{21E7}P)",
+                               action: takePhoto)
+                        .disabled(engine.previewImage == nil || countdown != nil)
                     ForEach(gallery.faces) { face in
                         faceTile(face)
                     }
                 }
                 .padding(.vertical, 2)
-                .help("The face that gets put on. Click one to use it. Add your own with Add Face or Take Photo.")
+                .help("The face that gets put on. Click one to use it. The first two tiles add your own.")
                 if let problem = gallery.lastError {
                     Text(problem)
                         .font(.caption)
@@ -360,6 +361,26 @@ struct ContentView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// A tile that adds a face rather than choosing one. Dashed and untinted,
+    /// so it reads as a slot to fill and never as a face that is selected.
+    private func actionTile(_ symbol: String, _ title: LocalizedStringKey,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 62, height: 62)
+                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7)
+                        .strokeBorder(Color.secondary.opacity(0.35),
+                                      style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+        }
+        .buttonStyle(.plain)
+        .help(title)
     }
 
     /// One thumbnail. The selected face carries an accent border, and the
