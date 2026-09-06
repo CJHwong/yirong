@@ -42,6 +42,7 @@ private final class EngineState: @unchecked Sendable {
     /// milliseconds, so this rarely reaches two; if it does, the pipeline is
     /// backed up and new frames are refused.
     private var inStageTwo = 0
+    private var capturePaused = false
 
     private var latest: ImageBuffer?
     /// The most recent camera frame, before any swapping. Kept under the same
@@ -58,13 +59,20 @@ private final class EngineState: @unchecked Sendable {
     /// Whether there is room for another frame.
     func canAcceptFrame() -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return inStageTwo < 2
+        return !capturePaused && inStageTwo < 2
+    }
+
+    func setCapturePaused(_ paused: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        capturePaused = paused
+        if paused { waiting = nil }
     }
 
     /// Puts a frame in the waiting slot. Returns true when stage one is idle
     /// and the caller should start it.
     func offer(_ frame: ArrivedFrame) -> Bool {
         lock.lock(); defer { lock.unlock() }
+        guard !capturePaused else { return false }
         latest = frame.image
         waiting = frame
         if stageOneBusy { return false }
@@ -359,6 +367,11 @@ final class SwapEngine: ObservableObject {
 
     /// Called from the capture queue before any pixel copying happens.
     nonisolated func canAcceptFrame() -> Bool { state.canAcceptFrame() }
+
+    func setCapturePaused(_ paused: Bool) {
+        state.setCapturePaused(paused)
+        if paused { framesPerSecond = 0 }
+    }
 
     /// Called from the capture queue with a converted frame.
     nonisolated func process(frame: ImageBuffer) {

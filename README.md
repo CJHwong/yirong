@@ -53,6 +53,38 @@ copies from `~/.insightface` if present.
 - [ ] Developer ID signing and notarisation
 - [ ] Face mapping
 
+## Create a Look
+
+Choose **File > Create a Look…** or the sparkle tile in the face gallery.
+The guide keeps your draft when you close its window while Yirong remains open.
+The photo workspace shows the original beside a list of makeup palettes.
+The copy controls stay visible while you browse styles.
+Use the window toolbar to return to the previous step or continue.
+The wide window fits the complete camera frame without cropping.
+Choose **Expand Preview** to hide the controls, or use the green window button for full screen.
+On macOS Tahoe, the workspace uses native glass buttons and capsule selectors.
+
+1. Start the camera and take a photo, or choose an existing photo.
+2. Choose one of twelve makeup looks and select its intensity.
+3. Copy the photo and paste it into a new Gemini or ChatGPT chat.
+4. Confirm that you pasted the photo, then copy the prompt.
+5. Paste the prompt into the same chat and send the message.
+6. Copy the generated image and paste it into the guide's Import stage.
+7. Review the image and choose **Add to Gallery**.
+
+You can also drop an image into the Import stage or choose a downloaded file.
+The guide checks for one clear face before accepting an image.
+Yirong does not send your photo or prompt to either service.
+Prompts apply makeup and explicitly preserve facial structure, age, skin tone, and identifying details.
+Intensity changes the makeup color and coverage, not facial proportions.
+Prompts follow the app language, including Traditional Chinese for Taiwan.
+The styles form three groups: Everyday, Glamour, and Creative.
+Live face swaps may not preserve every makeup detail.
+
+The main camera and live processing pause while the guide is open.
+The guide starts its camera only when you request it.
+Closing the guide restores the main source.
+
 ## Tools
 
 | | |

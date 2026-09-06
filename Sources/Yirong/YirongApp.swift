@@ -19,6 +19,11 @@ struct YirongApp: App {
                 }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
 
+                Button("Create a Look…") {
+                    NotificationCenter.default.post(name: .createLook, object: nil)
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+
                 Divider()
 
                 Button("Export Video…") {

@@ -155,12 +155,15 @@ final class FaceGallery: ObservableObject {
     /// Named by the moment it was taken, which sorts and reads sensibly when
     /// there are a dozen of them.
     @discardableResult
-    func add(photo: ImageBuffer) -> Face? {
+    func add(photo: ImageBuffer, name: String? = nil) -> Face? {
         let stamp = Self.photoNameFormatter.string(from: Date())
-        var destination = directory.appendingPathComponent("Photo \(stamp).jpg")
+        let cleaned = name?.components(separatedBy: CharacterSet(charactersIn: "/:\n\r"))
+            .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = cleaned.flatMap { $0.isEmpty ? nil : String($0.prefix(80)) } ?? "Photo \(stamp)"
+        var destination = directory.appendingPathComponent("\(base).jpg")
         var suffix = 2
         while FileManager.default.fileExists(atPath: destination.path) {
-            destination = directory.appendingPathComponent("Photo \(stamp) \(suffix).jpg")
+            destination = directory.appendingPathComponent("\(base) \(suffix).jpg")
             suffix += 1
         }
         // Capped to the same size as the bundled samples. The recogniser works

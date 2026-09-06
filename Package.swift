@@ -46,6 +46,11 @@ let package = Package(
             path: "Sources/Yirong",
             linkerSettings: ortLinker
         ),
+        .testTarget(
+            name: "YirongTests",
+            dependencies: ["Yirong"],
+            linkerSettings: ortLinker
+        ),
         .executableTarget(
             name: "swapvideo",
             dependencies: ["FaceSwapKit"],

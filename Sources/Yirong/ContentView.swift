@@ -9,6 +9,7 @@ struct ContentView: View {
     @StateObject private var setup = ModelSetup(directory: ModelLocator.directory)
     @StateObject private var export = ExportController()
     @StateObject private var recorder = Recorder()
+    @StateObject private var lookWindow = LookWindowController()
     @State private var camera = CameraController()
     @State private var window = WindowSource()
     /// Set by YR_FRAMES. Held so the timer keeps running.
@@ -53,6 +54,11 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: .takePhoto)) { _ in
                 takePhoto()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .createLook)) { _ in
+                showLookGuide()
+            }
+            .onChange(of: selectedSource) { _, _ in updateLookCamera() }
+            .onChange(of: engine.mirrorPreview) { _, _ in updateLookCamera() }
             .onReceive(NotificationCenter.default.publisher(for: .exportVideo)) { _ in
                 export.isPresented = true
             }
@@ -73,6 +79,7 @@ struct ContentView: View {
     /// Kept short. The window subtitle truncates, and per-stage timings already
     /// live in the inspector, so this carries only what stays useful at a glance.
     private var subtitle: String {
+        if lookWindow.isVisible { return String(localized: "Preview paused while Create a Look is open") }
         if let sourceError { return sourceError }
         if let problem = recorder.lastError { return problem }
         guard engine.sourceLoaded else { return String(localized: "status.noSourceFace") }
@@ -266,12 +273,14 @@ struct ContentView: View {
                                "Take a face with the camera, after counting down from three (\u{2318}\u{21E7}P)",
                                action: takePhoto)
                         .disabled(engine.previewImage == nil || countdown != nil)
+                    actionTile("sparkles", "Create a facial look with Gemini or ChatGPT",
+                               action: showLookGuide)
                     ForEach(gallery.faces) { face in
                         faceTile(face)
                     }
                 }
                 .padding(.vertical, 2)
-                .help("The face that gets put on. Click one to use it. The first two tiles add your own.")
+                .help("Choose a face, add a photo, take a photo, or create a facial look.")
                 if let problem = gallery.lastError {
                     Text(problem)
                         .font(.caption)
@@ -605,6 +614,10 @@ struct ContentView: View {
 
     /// Starts the chosen source, and stops whichever one was running.
     private func capture(_ source: FrameSourceID) {
+        guard !lookWindow.isVisible else {
+            updateLookCamera()
+            return
+        }
         switch source {
         case .none:
             // The error is left alone. Nothing selects `.none` but a capture
@@ -638,7 +651,7 @@ struct ContentView: View {
     /// always uses the unswapped frame, so this is purely so the preview shows
     /// what is about to be photographed.
     private func takePhoto() {
-        guard countdown == nil else { return }
+        guard countdown == nil, !lookWindow.isVisible else { return }
         gallery.lastError = nil
         let wasSwapping = engine.swapEnabled
         engine.swapEnabled = false
@@ -686,6 +699,36 @@ struct ContentView: View {
         }
     }
 
+    private func updateLookCamera() {
+        if case .camera(let deviceID) = selectedSource {
+            lookWindow.cameraDevice = devices.first { $0.uniqueID == deviceID }
+        } else {
+            lookWindow.cameraDevice = devices.first
+        }
+        lookWindow.mirrorPhoto = engine.mirrorPreview
+    }
+
+    private func showLookGuide() {
+        updateLookCamera()
+        engine.setCapturePaused(true)
+        camera.stop()
+        lookWindow.onClose = {
+            engine.setCapturePaused(false)
+            capture(selectedSource)
+        }
+        lookWindow.show { image, name in
+            guard let portrait = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let buffer = ImageBuffer(cgImage: portrait) else {
+                return String(localized: "Could not read this image. Choose another image.")
+            }
+            guard let face = gallery.add(photo: buffer, name: name) else {
+                return gallery.lastError ?? String(localized: "gallery.cannotSavePhoto")
+            }
+            engine.setSource(url: face.url)
+            return nil
+        }
+    }
+
     private func chooseSource() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
@@ -721,6 +764,7 @@ struct ContentView: View {
 extension Notification.Name {
     static let chooseSourceFace = Notification.Name("chooseSourceFace")
     static let takePhoto = Notification.Name("takePhoto")
+    static let createLook = Notification.Name("createLook")
     static let exportVideo = Notification.Name("exportVideo")
     static let toggleRecording = Notification.Name("toggleRecording")
 }
