@@ -18,7 +18,7 @@ final class LookCamera {
         lock.lock(); defer { lock.unlock() }
         let now = Date()
         guard active, now >= nextFrameAt else { return false }
-        nextFrameAt = now.addingTimeInterval(0.1)
+        nextFrameAt = now.addingTimeInterval(1.0 / 30.0)
         return true
     }
 

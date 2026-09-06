@@ -6,72 +6,81 @@ struct LookGuideView: View {
     let capture: () -> NSImage?
     let startCamera: () -> Void
     let stopCamera: () -> Void
+    let save: (NSImage, String) -> String?
+    let close: () -> Void
     @State private var preview: NSImage?
+    @State private var livePreview = false
     @State private var editingPrompt = false
     @State private var dropTargeted = false
-    @State private var category = LookCategory.everyday
-    private let previewClock = Timer.publish(every: 0.15, on: .main, in: .common).autoconnect()
+    private let previewClock = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 0) {
-            photoWorkspace
-            if !draft.previewExpanded {
-                Divider()
-                inspector.frame(width: 340)
+        ZStack {
+            if draft.stage == .photo || draft.stage == .importImage {
+                Color.black.ignoresSafeArea()
+            } else {
+                Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
             }
+            switch draft.stage {
+            case .photo, .importImage: workspace
+            case .style: styleBoard
+            case .send: sendBoard
+            }
+            VStack(spacing: 0) {
+                header
+                Spacer()
+                controlBars
+            }
+            helpButton
+            lastPhotoThumbnail
         }
         .frame(minWidth: 960, minHeight: 620)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .modifier(LookButtonStyle())
-        .onAppear { category = draft.style.category }
+        .onAppear {
+            livePreview = draft.cameraActive
+        }
         .onReceive(previewClock) { _ in
             guard draft.stage == .photo, draft.cameraActive else { return }
             preview = capture()
         }
-        .onChange(of: draft.style) { _, style in
-            category = style.category
-            draft.updatePrompt()
-        }
-        .onChange(of: category) { _, selection in
-            guard draft.style.category != selection, let first = visibleStyles.first else { return }
-            draft.style = first
-        }
+        .onChange(of: draft.style) { _, _ in draft.updatePrompt() }
         .onChange(of: draft.intensity) { _, _ in draft.updatePrompt() }
         .onChange(of: draft.prompt) { _, _ in draft.promptCopied = false }
+        .onChange(of: draft.source) { _, _ in livePreview = false }
+        .onChange(of: draft.cameraActive) { _, active in livePreview = active }
         .onChange(of: draft.stage) { _, _ in
             draft.cancelCapture()
-            draft.previewExpanded = false
+            livePreview = false
             stopCamera()
             draft.error = nil
             draft.notice = nil
         }
-        .onChange(of: draft.source) { _, _ in stopCamera() }
         .sheet(isPresented: $editingPrompt) { promptEditor }
         .sheet(isPresented: $draft.showingHelp) { guideHelp }
     }
 
-    private var photoWorkspace: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(draft.stage == .importImage ? "Generated image" : "Original")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                if draft.stage == .create {
-                    Button("Change Photo") { draft.stage = .photo }
-                }
+    // MARK: Workspace
+
+    private var shownImage: NSImage? {
+        if draft.stage == .importImage { return draft.result }
+        if !livePreview { return draft.source }
+        return preview ?? draft.source
+    }
+
+    private var workspace: some View {
+        ZStack {
+            if let image = shownImage {
+                Image(nsImage: image).resizable().scaledToFit()
+                    .accessibilityLabel(draft.stage == .importImage ? "Generated image preview" : "Original photo preview")
+            } else {
+                emptyState
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            GeometryReader { geometry in
-                portrait.frame(width: geometry.size.width, height: geometry.size.height)
+            if let countdown = draft.countdown {
+                Text(countdown.formatted()).font(.system(size: 64, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white).shadow(radius: 8)
+                    .accessibilityLabel(String(format: String(localized: "Photo in %d"), countdown))
             }
-            .padding(.horizontal, 12).padding(.bottom, 12)
         }
-        .background(Color(nsColor: .underPageBackgroundColor))
-        .overlay(alignment: .bottom) {
-            if draft.previewExpanded && draft.stage == .photo {
-                cameraButton.padding(20)
-            }
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if dropTargeted { Rectangle().strokeBorder(Color.accentColor, lineWidth: 3) }
         }
@@ -81,194 +90,369 @@ struct LookGuideView: View {
         }
     }
 
-    private var shownImage: NSImage? {
-        if draft.stage == .importImage { return draft.result }
-        if draft.cameraActive { return preview }
-        return draft.source
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: draft.stage == .importImage ? "photo.badge.arrow.down" : "person.crop.rectangle")
+                .font(.system(size: 40, weight: .light))
+            Text(draft.stage == .importImage ? "Drop your generated image here" : "Choose a photo or start the camera")
+                .multilineTextAlignment(.center)
+        }
+        .foregroundStyle(.white.opacity(0.7))
     }
 
-    private var portrait: some View {
-        ZStack {
-            if let image = shownImage {
-                Image(nsImage: image).resizable().scaledToFit()
-                    .accessibilityLabel(draft.stage == .importImage ? "Generated image preview" : "Original photo preview")
-            } else {
-                VStack(spacing: 12) {
-                    Image(systemName: draft.stage == .importImage ? "photo.badge.arrow.down" : "person.crop.rectangle")
-                        .font(.system(size: 40, weight: .light))
-                    Text(draft.stage == .importImage ? "Drop your generated image here" : "Choose a photo or start the camera")
-                        .font(.callout).multilineTextAlignment(.center)
+    // MARK: Style board
+
+    private var styleBoard: some View {
+        VStack(spacing: 24) {
+            LookSegmentedPicker(choices: LookCategory.allCases, title: { $0.title },
+                                label: String(localized: "Style group"), selection: Binding(
+                                    get: { draft.style.category },
+                                    set: { selection in
+                                        guard draft.style.category != selection,
+                                              let first = LookStyle.allCases.first(where: { $0.category == selection }) else { return }
+                                        draft.style = first
+                                    }))
+                .frame(width: 360, height: 32)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(190), spacing: 14), count: 4)) {
+                ForEach(visibleStyles) { style in
+                    styleCard(style)
                 }
-                .foregroundStyle(.secondary)
             }
-            if let countdown = draft.countdown {
-                Text(countdown.formatted()).font(.system(size: 64, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white).shadow(radius: 8)
-                    .accessibilityLabel(String(format: String(localized: "Photo in %d"), countdown))
-            }
+            LookSegmentedPicker(choices: LookIntensity.allCases, title: { $0.title },
+                                label: String(localized: "Intensity"), selection: $draft.intensity)
+                .frame(width: 360, height: 32)
         }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var inspector: some View {
-        VStack(spacing: 0) {
-            switch draft.stage {
-            case .photo: photoControls
-            case .create: makeupControls
-            case .importImage: importControls
+    private func styleCard(_ style: LookStyle) -> some View {
+        let selected = draft.style == style
+        return Button {
+            draft.style = style
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                LookPalette(style: style)
+                Text(style.title).fontWeight(.medium)
+                Text(style.detail).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            status
+            .padding(14)
+            .frame(width: 190, height: 110, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 12)
+                .fill(selected ? Color.accentColor.opacity(0.14) : Color(nsColor: .controlBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor),
+                              lineWidth: selected ? 2 : 1))
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-
-    private var photoControls: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Your photo").font(.headline)
-            Text("Face the camera. Use even light and keep both eyes visible.")
-                .foregroundStyle(.secondary)
-            cameraButton
-            Button("Choose Photo…", systemImage: "photo") { chooseImage(asSource: true) }
-                .disabled(draft.countdown != nil || draft.busy)
-            if draft.source != nil {
-                Label("Photo ready", systemImage: "checkmark.circle")
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button("Import an Existing Result…") { draft.stage = .importImage }
-                .buttonStyle(.link)
-        }
-        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var cameraButton: some View {
-        if draft.cameraActive {
-            Button("Take Photo", systemImage: "camera") { draft.takePhoto(using: capture) }
-                .modifier(LookButtonStyle(prominent: true))
-                .disabled(preview == nil || draft.countdown != nil || draft.busy)
-        } else {
-            Button(draft.source == nil ? "Start Camera" : "Retake Photo", systemImage: "camera") {
-                preview = nil
-                startCamera()
-            }
-            .disabled(draft.busy)
-        }
-    }
-
-    private var makeupControls: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Makeup").font(.headline)
-                LookSegmentedPicker(choices: LookCategory.allCases, title: { $0.title },
-                                    label: String(localized: "Style group"), selection: $category)
-                    .frame(height: 32)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20).padding(.bottom, -8)
-            styleList
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Intensity").font(.callout).foregroundStyle(.secondary)
-                LookSegmentedPicker(choices: LookIntensity.allCases, title: { $0.title },
-                                    label: String(localized: "Intensity"), selection: $draft.intensity)
-                    .frame(height: 32)
-                Button("Edit Prompt…") { editingPrompt = true }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20).padding(.top, 8)
-            Divider()
-            transferControls.padding(20)
-        }
-        .frame(maxHeight: .infinity)
-    }
-
-    private var styleList: some View {
-        List(selection: Binding<LookStyle?>(
-            get: { draft.style },
-            set: { if let selection = $0 { draft.style = selection } }
-        )) {
-            ForEach(visibleStyles) { style in
-                HStack(spacing: 12) {
-                    LookPalette(style: style)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(style.title).fontWeight(.medium)
-                        Text(style.detail).font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 6)
-                .tag(style)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .listStyle(.inset)
-        .scrollContentBackground(.hidden)
-        .accessibilityLabel("Makeup styles")
-        .frame(minHeight: 160)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     private var visibleStyles: [LookStyle] {
-        LookStyle.allCases.filter { $0.category == category }
+        LookStyle.allCases.filter { $0.category == draft.style.category }
     }
 
-    private var transferControls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(draft.photoPasted ? "Paste the prompt into the same chat, then send." : "Paste your photo into a new chat.")
-                .font(.callout).foregroundStyle(.secondary)
-            HStack {
+    // MARK: Send board
+
+    private var sendBoard: some View {
+        VStack(spacing: 20) {
+            sendStep(number: 1, done: draft.photoCopied, active: true) {
                 Button(draft.photoCopied ? "Copy Photo Again" : "Copy Photo") { draft.copyPhoto() }
-                Menu("Open Chat") {
-                    Button("Open Gemini") { openService("https://gemini.google.com/") }
-                    Button("Open ChatGPT") { openService("https://chatgpt.com/") }
+                    .modifier(LookButtonStyle(prominent: !draft.photoCopied))
+                    .disabled(draft.source == nil)
+            }
+            Divider()
+            sendStep(number: 2, done: draft.chatOpened, active: draft.photoCopied) {
+                HStack(spacing: 16) {
+                    Text("Paste your photo into a new chat.")
+                    Menu("Open Chat") {
+                        Button("Open ChatGPT") { openService("https://chatgpt.com/") }
+                        Button("Open Gemini") { openService("https://gemini.google.com/") }
+                    }
+                    .fixedSize()
                 }
-                .fixedSize()
             }
-            Toggle("I pasted my photo into the chat", isOn: $draft.photoPasted)
-                .toggleStyle(.checkbox).disabled(!draft.photoCopied)
-            Button(draft.promptCopied ? "Copy Prompt Again" : "Copy Prompt") { draft.copyPrompt() }
-                .modifier(LookButtonStyle(prominent: true))
-                .disabled(!draft.photoPasted || draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Divider()
+            sendStep(number: 3, done: draft.promptCopied, active: draft.chatOpened) {
+                HStack(spacing: 16) {
+                    Button(draft.promptCopied ? "Copy Prompt Again" : "Copy Prompt") { draft.copyPrompt() }
+                        .modifier(LookButtonStyle(prominent: true))
+                        .disabled(!draft.photoCopied || !draft.chatOpened
+                                  || draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Text("Paste the prompt into the same chat, then send.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(24)
+        .background(RoundedRectangle(cornerRadius: 16)
+            .fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 16)
+            .strokeBorder(Color(nsColor: .separatorColor)))
+        .frame(maxWidth: 620)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var importControls: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Your new look").font(.headline)
-            Text("Wait for the generated image. Copy the image itself, then paste it here.")
-                .foregroundStyle(.secondary)
-            Button("Paste Image") { pasteImage() }
-                .modifier(LookButtonStyle(prominent: true))
-                .keyboardShortcut("v", modifiers: .command).disabled(draft.busy)
-            Button("Choose File…") { chooseImage(asSource: false) }.disabled(draft.busy)
-            if draft.result != nil {
-                TextField("Name", text: $draft.resultName).textFieldStyle(.roundedBorder)
-                Label(draft.resultSaved ? "Added to your gallery" : "One face found. Ready to add.",
-                      systemImage: "checkmark.circle").foregroundStyle(.secondary)
+    private func sendStep<Content: View>(number: Int, done: Bool, active: Bool,
+                                         @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                Circle().fill(done ? Color.green : Color.primary.opacity(0.12))
+                    .frame(width: 26, height: 26)
+                if done {
+                    Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+                } else {
+                    Text("\(number)").font(.callout).foregroundStyle(.secondary)
+                }
             }
+            VStack(alignment: .leading, spacing: 8) {
+                content()
+            }
+            .opacity(active ? 1 : 0.35)
+            Spacer(minLength: 0)
+        }
+        .animation(.easeInOut(duration: 0.2), value: done)
+        .animation(.easeInOut(duration: 0.2), value: active)
+    }
+
+    // MARK: Instructions and status
+
+    private var instruction: String {
+        switch draft.stage {
+        case .photo:
+            return draft.cameraActive
+                ? String(localized: "Face the camera. Use even light and keep both eyes visible.")
+                : String(localized: "Choose a photo or start the camera")
+        case .style:
+            return String(localized: "Choose a makeup style.")
+        case .send:
+            return String(localized: "Copy the photo, paste it into your chat, then copy the prompt.")
+        case .importImage:
+            return String(localized: "Wait for the generated image. Copy the image itself, then paste it here.")
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 8) {
+            Text(instruction)
+                .font(.callout).padding(.horizontal, 14).padding(.vertical, 7)
+                .background(.regularMaterial, in: Capsule())
+            if draft.busy {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Checking the face…")
+                }
+                .font(.caption).padding(.horizontal, 14).padding(.vertical, 7)
+                .background(.regularMaterial, in: Capsule())
+            } else if let error = draft.error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                    .font(.caption).textSelection(.enabled)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(.regularMaterial, in: Capsule())
+            } else if let notice = draft.notice, draft.stage != .send {
+                Text(notice)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(.regularMaterial, in: Capsule())
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    private var lastPhotoThumbnail: some View {
+        VStack {
             Spacer()
-            Text("If copying does not work, download the image and choose the file.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var status: some View {
-        if draft.busy {
             HStack {
-                ProgressView().controlSize(.small)
-                Text("Checking the face…")
+                if draft.stage == .photo, livePreview, let source = draft.source {
+                    Button {
+                        livePreview = false
+                    } label: {
+                        Image(nsImage: source)
+                            .resizable().scaledToFill()
+                            .frame(width: 96, height: 72)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(.white.opacity(0.6), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Original photo preview"))
+                    .help(String(localized: "Original photo preview"))
+                }
                 Spacer()
             }
-            .font(.caption).padding(16)
-        } else if let error = draft.error {
-            Label(error, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.red).font(.caption).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        } else if let notice = draft.notice {
-            Text(notice).font(.caption).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        }
+        .padding(.leading, 16).padding(.bottom, 68)
+    }
+
+    private var helpButton: some View {
+        VStack {
+            HStack {
+                Button { draft.showingHelp = true } label: {
+                    Image(systemName: "questionmark.circle")
+                }
+                .modifier(LookButtonStyle())
+                .accessibilityLabel(String(localized: "About Create a Look"))
+                Spacer()
+            }
+            Spacer()
+        }
+        .padding(12)
+    }
+
+    // MARK: Control bars
+
+    @ViewBuilder private var bar: some View {
+        switch draft.stage {
+        case .photo: photoBar
+        case .style: styleBar
+        case .send: sendBar
+        case .importImage: importBar
         }
     }
+
+    private var controlBars: some View {
+        bar
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+    }
+
+    private func barLayout<Leading: View, Center: View, Trailing: View>(
+        @ViewBuilder leading: () -> Leading,
+        @ViewBuilder center: () -> Center,
+        @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack {
+            leading()
+            Spacer()
+            center()
+            Spacer()
+            trailing()
+        }
+    }
+
+    private var photoBar: some View {
+        barLayout {
+            HStack(spacing: 12) {
+                iconButton("photo", label: "Choose Photo…") { chooseImage(asSource: true) }
+                    .disabled(draft.countdown != nil || draft.busy)
+                iconButton("square.and.arrow.down", label: "Import an Existing Result…") {
+                    draft.stage = .importImage
+                }
+            }
+        } center: {
+            Color.clear.frame(width: 56, height: 28).overlay(shutter, alignment: .bottom)
+        } trailing: {
+            Button("Use Photo") { draft.advance(using: save) }
+                .modifier(LookButtonStyle(prominent: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(!draft.canAdvance)
+        }
+    }
+
+    private var styleBar: some View {
+        barLayout {
+            backButton
+        } center: {
+            EmptyView()
+        } trailing: {
+            Button("Next") { draft.advance(using: save) }
+                .modifier(LookButtonStyle(prominent: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(!draft.canAdvance)
+        }
+    }
+
+    private var sendBar: some View {
+        barLayout {
+            backButton
+        } center: {
+            EmptyView()
+        } trailing: {
+            Button("Import Result") { draft.advance(using: save) }
+                .modifier(LookButtonStyle(prominent: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(!draft.canAdvance)
+        }
+    }
+
+    private var importBar: some View {
+        barLayout {
+            backButton
+        } center: {
+            if draft.result != nil {
+                TextField("Name", text: $draft.resultName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 260)
+                    .disabled(draft.resultSaved)
+            }
+        } trailing: {
+            HStack(spacing: 12) {
+                Button("Paste Image") { pasteImage() }
+                    .modifier(LookButtonStyle())
+                    .keyboardShortcut("v", modifiers: .command)
+                    .disabled(draft.busy)
+                iconButton("folder", label: "Choose File…") { chooseImage(asSource: false) }
+                    .disabled(draft.busy)
+                Button("Add to Gallery") {
+                    draft.advance(using: save)
+                    if draft.resultSaved { close() }
+                }
+                    .modifier(LookButtonStyle(prominent: true))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!draft.canAdvance)
+            }
+        }
+    }
+
+    private var backButton: some View {
+        Button { draft.goBack() } label: {
+            Image(systemName: "chevron.backward")
+        }
+        .modifier(LookButtonStyle())
+        .disabled(!draft.canGoBack)
+        .accessibilityLabel(String(localized: "Back"))
+    }
+
+    private func iconButton(_ systemImage: String, label: String,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .frame(width: 22, height: 16)
+        }
+        .modifier(LookButtonStyle())
+        .accessibilityLabel(String(localized: String.LocalizationValue(label)))
+        .help(String(localized: String.LocalizationValue(label)))
+    }
+
+    private var shutter: some View {
+        Button {
+            if livePreview {
+                draft.takePhoto(using: capture)
+            } else {
+                livePreview = true
+                startCamera()
+            }
+        } label: {
+            ZStack {
+                Circle().fill(Color.red)
+                    .frame(width: 56, height: 56)
+                    .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                Image(systemName: livePreview ? "camera.fill" : "arrow.counterclockwise")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(draft.busy || draft.countdown != nil)
+        .accessibilityLabel(String(localized: livePreview ? "Take Photo" : "Retake Photo"))
+        .animation(.easeInOut(duration: 0.15), value: livePreview)
+    }
+
+    // MARK: Sheets
 
     private var promptEditor: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -300,6 +484,8 @@ struct LookGuideView: View {
         }
         .padding(20).frame(width: 380)
     }
+
+    // MARK: Import helpers
 
     private func chooseImage(asSource: Bool) {
         let panel = NSOpenPanel()
@@ -369,5 +555,7 @@ struct LookGuideView: View {
             draft.error = String(localized: "Could not open the browser. Open Gemini or ChatGPT in your browser.")
             return
         }
+        draft.chatOpened = true
+        draft.error = nil
     }
 }

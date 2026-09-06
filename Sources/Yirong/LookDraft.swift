@@ -124,12 +124,13 @@ enum LookIntensity: String, CaseIterable, Identifiable {
 }
 
 enum LookStage: Int, CaseIterable, Identifiable {
-    case photo, create, importImage
+    case photo, style, send, importImage
     var id: Int { rawValue }
     var title: String {
         switch self {
         case .photo: return String(localized: "Photo")
-        case .create: return String(localized: "Create")
+        case .style: return String(localized: "Style")
+        case .send: return String(localized: "Send")
         case .importImage: return String(localized: "Import")
         }
     }
@@ -144,7 +145,7 @@ final class LookDraft: ObservableObject {
     @Published var source: NSImage?
     @Published var result: NSImage?
     @Published var photoCopied = false
-    @Published var photoPasted = false
+    @Published var chatOpened = false
     @Published var promptCopied = false
     @Published var notice: String?
     @Published var error: String?
@@ -152,7 +153,6 @@ final class LookDraft: ObservableObject {
     @Published var resultName = ""
     @Published var resultSaved = false
     @Published var showingHelp = false
-    @Published var previewExpanded = false
     @Published var countdown: Int?
     @Published var cameraActive = false
     private var captureTask: Task<Void, Never>?
@@ -192,7 +192,7 @@ final class LookDraft: ObservableObject {
         result = nil
         resultSaved = false
         photoCopied = false
-        photoPasted = false
+        chatOpened = false
         promptCopied = false
         notice = nil
         error = nil
@@ -213,16 +213,14 @@ final class LookDraft: ObservableObject {
             return false
         }
         photoCopied = true
-        photoPasted = false
         promptCopied = false
         error = nil
-        notice = String(localized: "Photo copied. Paste it into your chat before copying the prompt.")
         return true
     }
 
     @discardableResult
     func copyPrompt(to clipboard: NSPasteboard = .general) -> Bool {
-        guard photoCopied, photoPasted, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard photoCopied, chatOpened, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         clipboard.clearContents()
         guard clipboard.setString(prompt, forType: .string) else {
             error = String(localized: "Could not copy the prompt. Try again.")
@@ -263,6 +261,57 @@ final class LookDraft: ObservableObject {
         resultSaved = true
         error = nil
         notice = String(localized: "Added to your gallery and selected in the main window.")
+    }
+
+    /// Returns the draft to the photo stage for the next visit of the guide.
+    /// Keeps the photo, the style, and the imported result; drops the transfer
+    /// state, which died with the clipboard and the browser when the window closed.
+    func resetForReopen() {
+        cancelCapture()
+        stage = .photo
+        photoCopied = false
+        chatOpened = false
+        promptCopied = false
+        error = nil
+        notice = nil
+    }
+
+    var canGoBack: Bool {
+        stage != .photo && !busy && countdown == nil
+    }
+
+    func goBack() {
+        guard canGoBack else { return }
+        cancelCapture()
+        switch stage {
+        case .photo: break
+        case .style: stage = .photo
+        case .send: stage = .style
+        case .importImage: stage = source != nil ? .send : .photo
+        }
+    }
+
+    var canAdvance: Bool {
+        switch stage {
+        case .photo:
+            return source != nil && !busy && countdown == nil
+        case .style, .send:
+            return !busy
+        case .importImage:
+            return result != nil && !busy && !resultSaved
+                && !resultName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    func advance(using save: (NSImage, String) -> String?) {
+        guard canAdvance else { return }
+        cancelCapture()
+        switch stage {
+        case .photo: stage = .style
+        case .style: stage = .send
+        case .send: stage = .importImage
+        case .importImage: saveResult(using: save)
+        }
     }
 }
 

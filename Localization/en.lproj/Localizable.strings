@@ -132,7 +132,7 @@
 /* Create a Look */
 "Start Camera" = "Start Camera";
 "Preview paused while Create a Look is open" = "Preview paused while Create a Look is open";
-"The main camera pauses while this window is open. Start the camera only when you need a photo." = "The main camera pauses while this window is open. Start the camera only when you need a photo.";
+"The main camera pauses while this window is open. The photo camera starts and stops with the window." = "The main camera pauses while this window is open. The photo camera starts and stops with the window.";
 "Create a Look" = "Create a Look";
 "Create a Look…" = "Create a Look…";
 "Create a facial look with Gemini or ChatGPT" = "Create a facial look with Gemini or ChatGPT";
@@ -155,8 +155,12 @@
 "Photo" = "Photo";
 "Create" = "Create";
 "Import" = "Import";
+"Style" = "Style";
+"Send" = "Send";
+"Next" = "Next";
+"Choose a makeup style." = "Choose a makeup style.";
+"Copy the photo, paste it into your chat, then copy the prompt." = "Copy the photo, paste it into your chat, then copy the prompt.";
 "Could not copy the photo. Try again." = "Could not copy the photo. Try again.";
-"Photo copied. Paste it into your chat before copying the prompt." = "Photo copied. Paste it into your chat before copying the prompt.";
 "Could not copy the prompt. Try again." = "Could not copy the prompt. Try again.";
 "Prompt copied. Paste it into the same chat, then send the message." = "Prompt copied. Paste it into the same chat, then send the message.";
 "Could not read this image. Choose another image." = "Could not read this image. Choose another image.";
@@ -191,7 +195,6 @@
 "Copy Photo" = "Copy Photo";
 "Open Gemini" = "Open Gemini";
 "Open ChatGPT" = "Open ChatGPT";
-"I pasted my photo into the chat" = "I pasted my photo into the chat";
 "2. Paste the prompt into the same chat, then send." = "2. Paste the prompt into the same chat, then send.";
 "Copy Prompt Again" = "Copy Prompt Again";
 "Copy Prompt" = "Copy Prompt";
@@ -209,6 +212,7 @@
 "Use Photo" = "Use Photo";
 "Import Result" = "Import Result";
 "Add to Gallery" = "Add to Gallery";
+"Could not add the look. Try again." = "Could not add the look. Try again.";
 "No image found. Copy the image itself, or choose the downloaded file." = "No image found. Copy the image itself, or choose the downloaded file.";
 "Added to your gallery and selected in the main window." = "Added to your gallery and selected in the main window.";
 "Could not open the browser. Open Gemini or ChatGPT in your browser." = "Could not open the browser. Open Gemini or ChatGPT in your browser.";

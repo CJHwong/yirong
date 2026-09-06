@@ -132,7 +132,7 @@
 /* Create a Look */
 "Start Camera" = "啟動相機";
 "Preview paused while Create a Look is open" = "建立造型期間暫停預覽";
-"The main camera pauses while this window is open. Start the camera only when you need a photo." = "此視窗開啟時，主相機會暫停。需要拍照時再啟動相機。";
+"The main camera pauses while this window is open. The photo camera starts and stops with the window." = "此視窗開啟時，主相機會暫停。拍照相機隨視窗啟動與關閉。";
 "Create a Look" = "建立造型";
 "Create a Look…" = "建立造型…";
 "Create a facial look with Gemini or ChatGPT" = "使用 Gemini 或 ChatGPT 建立臉部造型";
@@ -155,8 +155,12 @@
 "Photo" = "照片";
 "Create" = "建立";
 "Import" = "匯入";
+"Style" = "風格";
+"Send" = "傳送";
+"Next" = "下一步";
+"Choose a makeup style." = "選擇彩妝風格。";
+"Copy the photo, paste it into your chat, then copy the prompt." = "複製照片，貼到你的對話，再複製提示詞。";
 "Could not copy the photo. Try again." = "無法複製照片。請再試一次。";
-"Photo copied. Paste it into your chat before copying the prompt." = "已複製照片。請先貼到對話，再複製提示詞。";
 "Could not copy the prompt. Try again." = "無法複製提示詞。請再試一次。";
 "Prompt copied. Paste it into the same chat, then send the message." = "已複製提示詞。請貼到同一段對話，再傳送訊息。";
 "Could not read this image. Choose another image." = "無法讀取圖片。請選取其他圖片。";
@@ -191,7 +195,6 @@
 "Copy Photo" = "複製照片";
 "Open Gemini" = "開啟 Gemini";
 "Open ChatGPT" = "開啟 ChatGPT";
-"I pasted my photo into the chat" = "我已將照片貼到對話";
 "2. Paste the prompt into the same chat, then send." = "2. 將提示詞貼到同一段對話，再傳送。";
 "Copy Prompt Again" = "再次複製提示詞";
 "Copy Prompt" = "複製提示詞";
@@ -209,6 +212,7 @@
 "Use Photo" = "使用照片";
 "Import Result" = "匯入結果";
 "Add to Gallery" = "加入圖庫";
+"Could not add the look. Try again." = "無法加入這個造型。請再試一次。";
 "No image found. Copy the image itself, or choose the downloaded file." = "找不到圖片。請複製圖片本身，或選取下載檔案。";
 "Added to your gallery and selected in the main window." = "已加入圖庫，並在主視窗選取。";
 "Could not open the browser. Open Gemini or ChatGPT in your browser." = "無法開啟瀏覽器。請自行開啟 Gemini 或 ChatGPT。";

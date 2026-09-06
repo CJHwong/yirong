@@ -16,16 +16,16 @@ final class LookGuideTests: XCTestCase {
         }
     }
 
-    func testPromptCannotReplacePhotoBeforeConfirmation() throws {
+    func testPromptRequiresThePhotoCopiedAndTheChatOpened() throws {
         let draft = LookDraft()
         let clipboard = NSPasteboard.withUniqueName()
         defer { clipboard.releaseGlobally() }
         draft.setSource(try sampleImage())
         XCTAssertFalse(draft.copyPrompt(to: clipboard))
         XCTAssertTrue(draft.copyPhoto(to: clipboard))
-        XCTAssertFalse(draft.copyPrompt(to: clipboard))
         XCTAssertNotNil(LookImages.read(from: clipboard))
-        draft.photoPasted = true
+        XCTAssertFalse(draft.copyPrompt(to: clipboard))
+        draft.chatOpened = true
         XCTAssertTrue(draft.copyPrompt(to: clipboard))
         XCTAssertEqual(clipboard.string(forType: .string), draft.prompt)
     }
@@ -54,11 +54,10 @@ final class LookGuideTests: XCTestCase {
 
     func testReplacingSourceResetsTransferAndResult() throws {
         let draft = LookDraft()
-        draft.photoPasted = true
         draft.promptCopied = true
         draft.result = try sampleImage()
         draft.setSource(try sampleImage())
-        XCTAssertFalse(draft.photoPasted)
+        XCTAssertFalse(draft.photoCopied)
         XCTAssertFalse(draft.promptCopied)
         XCTAssertNil(draft.result)
     }
@@ -79,12 +78,14 @@ final class LookGuideTests: XCTestCase {
         XCTAssertTrue(engine.canAcceptFrame())
     }
 
-    func testClosingGuideResumesEngineAndKeepsDraft() throws {
+    func testClosingGuideResumesEngineAndReopensAtThePhotoStage() throws {
         let engine = SwapEngine()
         let controller = LookWindowController()
         controller.draft.setSource(try sampleImage())
         controller.draft.style = .cyberpunk
-        controller.draft.stage = .create
+        controller.draft.stage = .send
+        controller.draft.photoCopied = true
+        controller.draft.chatOpened = true
         controller.onClose = { engine.setCapturePaused(false) }
         engine.setCapturePaused(true)
 
@@ -93,47 +94,106 @@ final class LookGuideTests: XCTestCase {
         XCTAssertTrue(engine.canAcceptFrame())
         XCTAssertFalse(controller.isVisible)
         XCTAssertFalse(controller.draft.cameraActive)
+        XCTAssertEqual(controller.draft.stage, .photo)
         XCTAssertNotNil(controller.draft.source)
         XCTAssertEqual(controller.draft.style, .cyberpunk)
-        XCTAssertEqual(controller.draft.stage, .create)
+        XCTAssertFalse(controller.draft.photoCopied)
+        XCTAssertFalse(controller.draft.chatOpened)
     }
 
-    func testNativeToolbarAdvancesAndSavesOnlyOnce() async throws {
+    func testWindowHoldsNoToolbarAndDraftAdvancesAndSavesOnlyOnce() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let controller = LookWindowController()
         controller.draft.setSource(try sampleImage())
         var saves = 0
-        controller.show { _, name in
+        let save: (NSImage, String) -> String? = { _, name in
             XCTAssertEqual(name, "Rose Glow")
             saves += 1
             return nil
         }
+        controller.show(save: save)
         let window = try XCTUnwrap(NSApplication.shared.windows.first { $0.title == "Create a Look" })
         defer { window.close() }
         window.orderOut(nil)
-        let toolbar = try XCTUnwrap(window.toolbar)
-        XCTAssertEqual(toolbar.items.map(\.itemIdentifier.rawValue),
-                       ["look.back", "NSToolbarFlexibleSpaceItem", "look.preview", "look.help", "look.next"])
+        XCTAssertNil(window.toolbar)
+        XCTAssertEqual(window.subtitle, String(localized: "Photo"))
         XCTAssertTrue(window.collectionBehavior.contains(.fullScreenPrimary))
         XCTAssertGreaterThanOrEqual(window.contentMinSize.width, 960)
-        let expand = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "look.preview" })
-        NSApplication.shared.sendAction(try XCTUnwrap(expand.action), to: expand.target, from: expand)
-        XCTAssertTrue(controller.draft.previewExpanded)
-        let next = try XCTUnwrap(toolbar.items.last)
-        NSApplication.shared.sendAction(try XCTUnwrap(next.action), to: next.target, from: next)
-        XCTAssertFalse(controller.draft.previewExpanded)
-        XCTAssertEqual(controller.draft.stage, .create)
-        try await Task.sleep(for: .milliseconds(50))
-        NSApplication.shared.sendAction(try XCTUnwrap(next.action), to: next.target, from: next)
-        XCTAssertEqual(controller.draft.stage, .importImage)
-        controller.draft.result = try sampleImage()
-        controller.draft.resultName = "Rose Glow"
-        try await Task.sleep(for: .milliseconds(50))
-        NSApplication.shared.sendAction(try XCTUnwrap(next.action), to: next.target, from: next)
-        XCTAssertTrue(controller.draft.resultSaved)
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertFalse(next.isEnabled)
+
+        let draft = controller.draft
+        XCTAssertEqual(draft.stage, .photo)
+        XCTAssertTrue(draft.canAdvance)
+        draft.advance(using: save)
+        XCTAssertEqual(draft.stage, .style)
+        draft.goBack()
+        XCTAssertEqual(draft.stage, .photo)
+        draft.advance(using: save)
+        XCTAssertEqual(draft.stage, .style)
+        draft.advance(using: save)
+        XCTAssertEqual(draft.stage, .send)
+        draft.advance(using: save)
+        XCTAssertEqual(draft.stage, .importImage)
+
+        draft.result = try sampleImage()
+        XCTAssertFalse(draft.canAdvance)
+        draft.resultName = "Rose Glow"
+        XCTAssertTrue(draft.canAdvance)
+        draft.advance(using: save)
+        XCTAssertTrue(draft.resultSaved)
+        XCTAssertFalse(draft.canAdvance)
         XCTAssertEqual(saves, 1)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(saves, 1)
+    }
+
+    func testDraftGatesEachStageOfTheFlow() throws {
+        let draft = LookDraft()
+        XCTAssertFalse(draft.canAdvance)
+        XCTAssertFalse(draft.canGoBack)
+        draft.advance(using: { _, _ in nil })
+        XCTAssertEqual(draft.stage, .photo)
+
+        draft.setSource(try sampleImage())
+        XCTAssertTrue(draft.canAdvance)
+        draft.advance(using: { _, _ in nil })
+        XCTAssertEqual(draft.stage, .style)
+        draft.advance(using: { _, _ in nil })
+        XCTAssertEqual(draft.stage, .send)
+
+        draft.busy = true
+        XCTAssertFalse(draft.canAdvance)
+        XCTAssertFalse(draft.canGoBack)
+        draft.busy = false
+        draft.advance(using: { _, _ in nil })
+        XCTAssertEqual(draft.stage, .importImage)
+
+        draft.result = try sampleImage()
+        XCTAssertFalse(draft.canAdvance)
+        draft.resultName = "   "
+        XCTAssertFalse(draft.canAdvance)
+        draft.resultName = "Rose Glow"
+        XCTAssertTrue(draft.canAdvance)
+        draft.goBack()
+        XCTAssertEqual(draft.stage, .send)
+        draft.goBack()
+        XCTAssertEqual(draft.stage, .style)
+        draft.goBack()
+        XCTAssertEqual(draft.stage, .photo)
+    }
+
+    func testForwardSaveReturnsSuccessAsNilAndFailureAsMessage() throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let controller = LookWindowController()
+        let image = try sampleImage()
+        controller.show { input, _ in
+            input == image ? nil : "gallery failed"
+        }
+        let window = try XCTUnwrap(NSApplication.shared.windows.first { $0.title == "Create a Look" })
+        defer { window.close() }
+        window.orderOut(nil)
+        let forward = try XCTUnwrap(controller.forwardSave)
+        XCTAssertNil(forward(image, "Rose Glow"))
+        XCTAssertEqual(forward(try sampleImage(), "Rose Glow"), "gallery failed")
     }
 
     func testNativeSelectorWritesTheChosenIntensity() {
