@@ -23,6 +23,13 @@ public struct FaceQuality {
     /// Sideways offset of the nose between the eyes, 0 frontal, ±1 extreme.
     public let yaw: Float
 
+    public init(residual: Float, detectionScore: Float, roll: Float, yaw: Float) {
+        self.residual = residual
+        self.detectionScore = detectionScore
+        self.roll = roll
+        self.yaw = yaw
+    }
+
     public static func measure(face: Face, template: [SIMD2<Float>], cropSize: Int) -> FaceQuality {
         guard face.landmarks.count >= 5 else {
             return FaceQuality(residual: 1, detectionScore: face.score, roll: 0, yaw: 0)
@@ -57,6 +64,11 @@ public struct FaceQuality {
     /// own score from about 0.87 to 0.70, and covering more of it stopped
     /// detection entirely, which the caller already handles.
     ///
+    /// The yaw ramp also carries a measured upper end: the turned sample face
+    /// (yaw 0.78, residual 0.040) swaps well, so the gate must not stop there.
+    /// The old bound (good 0.40) held the last frame whenever the user turned
+    /// away for a moment, while the swap itself was still clean.
+    ///
     /// The weakest signal decides, since any one of these alone ruins a swap.
     public var confidence: Float {
         func ramp(_ value: Float, good: Float, bad: Float) -> Float {
@@ -64,7 +76,7 @@ public struct FaceQuality {
             return min(max(t, 0), 1)
         }
         return min(
-            ramp(abs(yaw), good: 0.40, bad: 0.70),
+            ramp(abs(yaw), good: 0.65, bad: 0.90),
             ramp(detectionScore, good: 0.80, bad: 0.62),
             ramp(residual, good: 0.045, bad: 0.090))
     }
