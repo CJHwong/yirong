@@ -1,107 +1,71 @@
 # 易容 Yirong
 
-A native macOS face-swap app.
+A native macOS face-swap app. 易容術 is the art of disguise from wuxia:
+altering your appearance to pass as someone else.
 
-易容術 is the art of disguise from wuxia: altering your appearance to pass
-as someone else. Built with
-SwiftUI, AVFoundation capture and Metal compositing, while keeping the same
-ONNX models and the same CoreML execution provider.
+Yirong swaps a face from your gallery onto a live camera, another app's
+window, or a video file. It runs the ONNX models on your Mac through
+onnxruntime with the CoreML execution provider. Nothing leaves the machine.
 
-## Why
+- Live camera swap with a face gallery
+- A guided **Create a Look** window that drives Gemini or ChatGPT to apply
+  makeup to a photo of you, then imports the result back into the gallery
+- Video export and preview recording
+- English and Traditional Chinese (Taiwan) interfaces and prompts
 
-Scripted toolkits are a packaging dead end on macOS.
-the system runtime is too old for
-current onnxruntime. A native app removes the whole problem and ships as a
-signed `.app`.
+## Requirements
 
-Performance is not the motivation. Inference cost is identical, because Swift
-calls the same CoreML kernels through the same runtime. Measured on an M1 Pro
-with `inswapper_128_fp16.onnx`:
+A Mac with Apple Silicon, macOS 14 or newer, and Xcode's toolchain.
 
-| Host | Median per swap |
-|---|---|
-| Reference + onnxruntime | 63.0 ms |
-| Swift + onnxruntime C API | 63.0 ms |
-
-## Setup
+## Quick start
 
 ```sh
 ./Scripts/fetch-deps.sh     # downloads the prebuilt onnxruntime for arm64
-swift build -c release
+./Scripts/fetch-models.sh   # downloads and prepares the models
+./Scripts/make-app.sh       # assembles build/Yirong.app
+open build/Yirong.app
 ```
 
-```sh
-./Scripts/fetch-models.sh          # what the app loads
-./Scripts/fetch-models.sh --all    # plus everything modelbench compares
-```
+The models are large and separately licensed, so they are never committed.
+`fetch-models.sh` downloads them, extracts inswapper's embedding map, and pins
+the input shapes CoreML needs.
 
-Models are not committed. `fetch-models.sh` downloads them, extracts inswapper's
-embedding map, and runs `the model preparation` to pin the shapes CoreML needs.
-Detection, recognition and landmarks come from insightface's buffalo_l, which it
-copies from `~/.insightface` if present.
+## Documentation
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | build, run, and take your first swap |
+| [Create a Look](docs/create-a-look.md) | the guided makeup workflow |
+| [Tools](docs/tools.md) | the command-line tools shipped with the package |
+| [Architecture](docs/architecture.md) | why native, and how the pipeline works |
 
 ## Status
 
 - [x] onnxruntime C API from Swift with the CoreML provider
-- [x] Camera capture, preview, and the full swap pipeline
-- [x] Models fetched and prepared on first launch, not shipped
+- [x] Camera, window, and video-file capture
 - [x] Face gallery, with photographs taken from the camera
 - [x] Mouth mask, opacity, sharpening, occlusion, quality gating
 - [x] Video export and preview recording, both from the app
-- [x] English and Traditional Chinese
+- [x] Create a Look, with Gemini and ChatGPT
+- [x] English and Traditional Chinese, switchable in the app
 - [ ] Virtual camera, so the result can be used in a call
 - [ ] Developer ID signing and notarisation
 - [ ] Face mapping
 
-## Create a Look
+## Models
 
-Choose **File > Create a Look…** or the sparkle tile in the face gallery.
-The guide keeps your draft when you close its window while Yirong remains open.
-The photo workspace shows the original beside a list of makeup palettes.
-The copy controls stay visible while you browse styles.
-Use the window toolbar to return to the previous step or continue.
-The wide window fits the complete camera frame without cropping.
-Choose **Expand Preview** to hide the controls, or use the green window button for full screen.
-On macOS Tahoe, the workspace uses native glass buttons and capsule selectors.
+`fetch-models.sh` downloads the models from
+[insightface](https://github.com/deepinsight/insightface) and the
+[facefusion](https://huggingface.co/facefusion) mirrors, and prepares them
+for CoreML. How they work together is in [Architecture](docs/architecture.md).
 
-1. Start the camera and take a photo, or choose an existing photo.
-2. Choose one of twelve makeup looks and select its intensity.
-3. Copy the photo and paste it into a new Gemini or ChatGPT chat.
-4. Confirm that you pasted the photo, then copy the prompt.
-5. Paste the prompt into the same chat and send the message.
-6. Copy the generated image and paste it into the guide's Import stage.
-7. Review the image and choose **Add to Gallery**.
-
-You can also drop an image into the Import stage or choose a downloaded file.
-The guide checks for one clear face before accepting an image.
-Yirong does not send your photo or prompt to either service.
-Prompts apply makeup and explicitly preserve facial structure, age, skin tone, and identifying details.
-Intensity changes the makeup color and coverage, not facial proportions.
-Prompts follow the app language, including Traditional Chinese for Taiwan.
-The styles form three groups: Everyday, Glamour, and Creative.
-Live face swaps may not preserve every makeup detail.
-
-The main camera and live processing pause while the guide is open.
-The guide starts its camera only when you request it.
-Closing the guide restores the main source.
-
-## Tools
-
-| | |
+| File | Role |
 |---|---|
-| `swapimage` | swap a still image |
-| `swapvideo` | swap a video file, with `--enhance` for restoration |
-| `modelbench` | compare swapper models on speed and identity |
-| `pipebench` | time each pipeline stage |
-| `ortprobe` | load and time any model |
-| `fetchmodels` | download and prepare the models |
-| `pinmodel` | pin a model's shapes, or pull out its embedding map |
-| `qualityprobe` | print the pose and confidence signals for a face |
-| `occlprobe` | write out the occlusion mask |
-
-## Architecture notes
-
-`inswapper` needs two things per frame: a 128x128 crop of the target face
-aligned to the ArcFace 5-point template, and a 512-d identity embedding of the
-source face. Vision can supply landmarks but cannot supply the embedding, so
-ArcFace stays an ONNX model regardless of which detector is used.
+| `det_10g_640.onnx` | finds faces and their five landmarks |
+| `w600k_r50_112.onnx` | turns the source face into the identity the swapper consumes |
+| `2d106det_192.onnx` | dense landmarks for the mouth mask |
+| `emap.bin` | inswapper's projection matrix, extracted from the model at setup |
+| `inswapper_128_fp16.onnx` | the swap itself |
+| `hyperswap_1c_256.onnx` | an alternative swapper with more detail |
+| `xseg_1_b1_coreml.onnx` | masks what is in front of the face |
+| `gfpgan_1.4.onnx` | optional face restoration after the swap |
