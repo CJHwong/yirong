@@ -7,7 +7,7 @@ import simd
 /// is aligned correctly but is not the right person.
 public enum EmbeddingConversion {
     /// inswapper multiplies by a 512x512 matrix stored inside its own ONNX
-    /// initialisers, extracted to a sidecar by Scripts/the model preparation.
+    /// initialisers, extracted to a sidecar by `pinmodel --emap`.
     case embeddingMap(fileName: String)
     /// simswap and hififace: converter model, then normalise.
     case converterNormalised(fileName: String)
@@ -120,7 +120,7 @@ public struct SwapModelSpec: Identifiable, Hashable {
 
     public static let hififace256 = SwapModelSpec(
         // The shipped file leaves its batch dimension unbounded, which CoreML
-        // will not compile. Scripts/the model preparation pins it: 68ms to 48ms.
+        // will not compile. `pinmodel --batch1` pins it: 68ms to 48ms.
         id: "hififace_unofficial_256", displayName: "hififace 256",
         fileName: "hififace_unofficial_256_b1.onnx", cropSize: 256,
         normalisedTemplate: mtcnn512,

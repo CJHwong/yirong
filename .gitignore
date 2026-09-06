@@ -9,4 +9,5 @@ Vendor/onnxruntime/
 
 # Models are large and separately licensed
 Models/*.onnx
+Models/buffalo_l/
 build/

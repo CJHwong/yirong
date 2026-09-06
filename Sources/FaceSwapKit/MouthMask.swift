@@ -5,8 +5,7 @@ import simd
 ///
 /// The swapper replaces the whole face including the mouth, so speech and
 /// expression come from the source photo rather than from the person on camera.
-/// Painting the original mouth back keeps the movement real. Ported from
-/// the original implementation, including its landmark ordering.
+/// Painting the original mouth back keeps the movement real.
 public struct MouthMask {
     /// Landmark indices tracing the lower lip and chin, in drawing order. These
     /// are positions in the 106-point set, not arbitrary.

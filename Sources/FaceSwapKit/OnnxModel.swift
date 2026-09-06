@@ -138,7 +138,7 @@ public final class OnnxModel {
     public let inputNames: [String]
     public let outputNames: [String]
     /// Declared input shapes. A dimension of -1 means the graph left it dynamic,
-    /// which CoreML cannot compile; see Scripts/the model preparation.
+    /// which CoreML cannot compile; see `pinmodel --batch1`.
     public let inputShapes: [String: [Int64]]
 
     private let inputNameBuffers: [UnsafeMutablePointer<CChar>]
@@ -147,9 +147,8 @@ public final class OnnxModel {
     /// `freeDimensions` pins named dynamic dimensions at session creation.
     ///
     /// CoreML will not compile an unbounded dimension and drops such a model to
-    /// the CPU. Rewriting the ONNX offline works but needs a script, which a
-    /// shipped app has no way to run, so the models are pinned here instead and
-    /// can be used exactly as downloaded.
+    /// the CPU. A shipped app has no way to rewrite the ONNX offline, so the
+    /// models are pinned here instead and can be used exactly as downloaded.
     public init(path rawPath: String,
                 computeUnits: ComputeUnits = .cpuAndGPU,
                 freeDimensions: [String: Int64] = [:],

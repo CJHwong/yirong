@@ -1,8 +1,7 @@
 import Foundation
 import FaceSwapKit
 
-// Runs the full pipeline on still images so its output can be diffed against
-// the reference implementation before the camera is involved.
+// Runs the full pipeline on still images, without the camera involved.
 let arguments = CommandLine.arguments
 guard arguments.count >= 4 else {
     print("usage: swapimage <source.jpg> <target.jpg> <output.png> [--all-faces]")

@@ -5,7 +5,7 @@ import simd
 /// ArcFace alignment needs.
 ///
 /// The model must have a pinned input shape. CoreML cannot compile unbounded
-/// dimensions and silently falls back to the CPU; see Scripts/the model preparation.
+/// dimensions and silently falls back to the CPU; see `pinmodel --batch1`.
 public final class FaceDetector {
     private let model: OnnxModel
     private let inputName: String
@@ -29,7 +29,7 @@ public final class FaceDetector {
 
         if let shape = model.inputShapes[name], shape.contains(where: { $0 <= 0 }) {
             throw OnnxError.runtime(
-                "detector input \(shape) has a dynamic dimension; run Scripts/the model preparation")
+                "detector input \(shape) has a dynamic dimension; run pinmodel --batch1")
         }
     }
 

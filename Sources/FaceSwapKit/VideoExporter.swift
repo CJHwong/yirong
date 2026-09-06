@@ -4,9 +4,8 @@ import CoreVideo
 
 /// Swaps every frame of a video file and writes a new one.
 ///
-/// Streams through AVAssetReader and AVAssetWriter in a single pass. The original extracts every frame to PNG on disk, re-encodes with ffmpeg, then
-/// restores the audio in a further pass; here the audio track is copied through
-/// as compressed samples and never re-encoded.
+/// Streams through AVAssetReader and AVAssetWriter in a single pass. The audio
+/// track is copied through as compressed samples and never re-encoded.
 public final class VideoExporter {
     public struct Progress {
         public let framesWritten: Int

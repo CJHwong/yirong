@@ -2,8 +2,8 @@ import Foundation
 import FaceSwapKit
 
 // Benchmarks any model through FaceSwapKit, synthesising inputs from the
-// graph's declared shapes. Used to confirm the Swift host costs nothing over
-// the reference, and to spot models CoreML refuses to compile.
+// graph's declared shapes. Used to time hosts and providers, and to spot
+// models CoreML refuses to compile.
 let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let modelPath = CommandLine.arguments.count > 1

@@ -17,15 +17,16 @@ let installer = ModelInstaller(directory: directory)
 var lastLine = ""
 do {
     try await installer.install(requiredOnly: requiredOnly) { progress in
-        let bar: String
+        let line: String
         if let fraction = progress.fraction {
             let filled = Int(fraction * 24)
-            bar = "[" + String(repeating: "#", count: filled)
+            let bar = "[" + String(repeating: "#", count: filled)
                 + String(repeating: ".", count: 24 - filled) + "]"
+            line = "  \(progress.completed + 1)/\(progress.total) \(bar) \(progress.megabytes)MB  \(progress.entry)"
         } else {
-            bar = "[preparing              ]"
+            // Preparing has no count of its own: a spinner, not a number.
+            line = "  \(progress.entry)…"
         }
-        let line = "  \(progress.completed + 1)/\(progress.total) \(bar) \(progress.megabytes)MB  \(progress.entry)"
         if line != lastLine { lastLine = line; print(line) }
     }
     print("done")
