@@ -227,7 +227,9 @@ struct LookGuideView: View {
                 ? String(localized: "Face the camera. Use even light and keep both eyes visible.")
                 : String(localized: "Choose a photo or start the camera")
         case .style:
-            return String(localized: "Choose a makeup style.")
+            return draft.style.category == .fun
+                ? String(localized: "Choose a fun style.")
+                : String(localized: "Choose a makeup style.")
         case .send:
             return String(localized: "Copy the photo, paste it into your chat, then copy the prompt.")
         case .importImage:

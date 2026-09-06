@@ -152,7 +152,7 @@ enum LookIntensity: String, CaseIterable, Identifiable {
         case .bold: return String(localized: "Bold")
         }
     }
-    func instruction(bundle: Bundle, transformation: Bool = false) -> String {
+    func instruction(bundle: Bundle, transformation: Bool) -> String {
         let key = transformation ? "look.prompt.fun.intensity.\(rawValue)" : "look.prompt.intensity.\(rawValue)"
         let fallback: String
         if transformation {

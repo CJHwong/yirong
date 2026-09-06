@@ -1,9 +1,9 @@
 # Create a Look
 
-Create a Look applies makeup to a photo of you with Gemini or ChatGPT and
-adds the result to your face gallery. Yirong calls no AI service: it prepares
-your photo and a written prompt, you paste them into a chat, and you paste
-the generated image back.
+Create a Look restyles a photo of you with Gemini or ChatGPT and adds the
+result to your face gallery. Yirong calls no AI service: it prepares your
+photo and a written prompt, you paste them into a chat, and you paste the
+generated image back.
 
 Open it with **File > Create a Look…** or the sparkle tile in the gallery.
 The window has four stages: Photo, Style, Send, Import. The window subtitle
@@ -24,10 +24,11 @@ the swap pipeline for the camera.
 
 ## Style
 
-Twelve looks in three groups: Everyday, Glamour, and Creative. Each card
-shows the palette and what it does. Pick a look, pick the intensity
-(Subtle, Balanced, Bold), and continue. The intensity changes the makeup
-color and coverage only.
+Sixteen looks in four groups: Everyday, Glamour, Creative, and Fun. Each
+card shows the palette and what it does. Pick a look, pick the intensity
+(Subtle, Balanced, Bold), and continue. Makeup looks change the makeup
+color and coverage only. Fun looks redraw you as an original stylized
+character; the intensity changes the degree of stylization.
 
 ## Send
 
@@ -40,10 +41,12 @@ The card walks you through three numbered steps. Each step unlocks the next.
    replaces the photo on the clipboard. Paste the prompt into the same chat
    and send the message.
 
-The prompt asks for makeup only. It preserves facial structure, age, skin
-tone, and identifying details, and keeps hair, clothing, and background
-unchanged. Prompts follow the interface language, including Traditional
-Chinese. You can edit the prompt before copying it.
+The prompt follows the look. A makeup prompt asks for makeup only: it
+preserves facial structure, age, skin tone, and identifying details, and
+keeps hair, clothing, and background unchanged. A fun prompt redraws the
+person as an original stylized character and forbids imitating a
+copyrighted character. Prompts follow the interface language, including
+Traditional Chinese. You can edit the prompt before copying it.
 
 ## Import
 
@@ -60,5 +63,5 @@ face is selected in the main window.
 - Closing the window returns you to the Photo stage next time and keeps your
   photo and chosen style. The copy steps start over, because the clipboard
   and the chat session did not survive the close.
-- Live face swaps may not preserve every makeup detail. The generated
-  portrait enters the gallery exactly as generated.
+- Live face swaps may not preserve every detail. The generated portrait
+  enters the gallery exactly as generated.
