@@ -69,3 +69,7 @@ for CoreML. How they work together is in [Architecture](docs/architecture.md).
 | `hyperswap_1c_256.onnx` | an alternative swapper with more detail |
 | `xseg_1_b1_coreml.onnx` | masks what is in front of the face |
 | `gfpgan_1.4.onnx` | optional face restoration after the swap |
+
+## Acknowledgments
+
+Inspired by [Deep-Live-Cam](https://github.com/hacksider/deep-live-cam).
