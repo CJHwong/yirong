@@ -156,6 +156,9 @@ final class LookDraft: ObservableObject {
     @Published var countdown: Int?
     @Published var cameraActive = false
     private var captureTask: Task<Void, Never>?
+    /// The clipboard and its change count at the moment the photo was copied,
+    /// so the import stage can tell a new clipboard image from the copied photo.
+    private var photoClipboard: (board: NSPasteboard, changeCount: Int)?
 
     func takePhoto(using capture: @escaping () -> NSImage?) {
         guard countdown == nil, !busy else { return }
@@ -194,6 +197,7 @@ final class LookDraft: ObservableObject {
         photoCopied = false
         chatOpened = false
         promptCopied = false
+        photoClipboard = nil
         notice = nil
         error = nil
     }
@@ -214,8 +218,17 @@ final class LookDraft: ObservableObject {
         }
         photoCopied = true
         promptCopied = false
+        photoClipboard = (clipboard, clipboard.changeCount)
         error = nil
         return true
+    }
+
+    /// True when the clipboard has not changed since the photo was copied, so
+    /// it still holds exactly the photo this draft put there. Auto-pasting
+    /// then would import the original photo as if it were the generated one.
+    var clipboardStillHoldsTheCopiedPhoto: Bool {
+        guard let copied = photoClipboard else { return false }
+        return copied.board.changeCount == copied.changeCount
     }
 
     @discardableResult
@@ -272,6 +285,7 @@ final class LookDraft: ObservableObject {
         photoCopied = false
         chatOpened = false
         promptCopied = false
+        photoClipboard = nil
         error = nil
         notice = nil
     }

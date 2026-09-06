@@ -47,12 +47,13 @@ struct LookGuideView: View {
         .onChange(of: draft.prompt) { _, _ in draft.promptCopied = false }
         .onChange(of: draft.source) { _, _ in livePreview = false }
         .onChange(of: draft.cameraActive) { _, active in livePreview = active }
-        .onChange(of: draft.stage) { _, _ in
+        .onChange(of: draft.stage) { _, stage in
             draft.cancelCapture()
             livePreview = false
             stopCamera()
             draft.error = nil
             draft.notice = nil
+            if stage == .importImage { pasteClipboardQuietly() }
         }
         .sheet(isPresented: $editingPrompt) { promptEditor }
         .sheet(isPresented: $draft.showingHelp) { guideHelp }
@@ -517,6 +518,15 @@ struct LookGuideView: View {
             draft.error = String(localized: "No image found. Copy the image itself, or choose the downloaded file.")
             return
         }
+        Task { await draft.accept(image, asSource: false) }
+    }
+
+    /// Takes the clipboard image without complaint when the user arrives with
+    /// one already copied. Stays silent when there is nothing to take, so the
+    /// manual Paste Image button and its error remain the explicit path.
+    private func pasteClipboardQuietly() {
+        guard !draft.clipboardStillHoldsTheCopiedPhoto,
+              let image = LookImages.read(from: .general) else { return }
         Task { await draft.accept(image, asSource: false) }
     }
 

@@ -196,6 +196,25 @@ final class LookGuideTests: XCTestCase {
         XCTAssertEqual(forward(try sampleImage(), "Rose Glow"), "gallery failed")
     }
 
+    func testImportAutoPasteSkipsTheClipboardThatStillHoldsTheCopiedPhoto() throws {
+        let draft = LookDraft()
+        draft.setSource(try sampleImage())
+        let clipboard = NSPasteboard.withUniqueName()
+        defer { clipboard.releaseGlobally() }
+        XCTAssertFalse(draft.clipboardStillHoldsTheCopiedPhoto)
+
+        draft.copyPhoto(to: clipboard)
+        XCTAssertTrue(draft.clipboardStillHoldsTheCopiedPhoto)
+
+        // The browser puts a new image on the same clipboard.
+        clipboard.clearContents()
+        clipboard.writeObjects([try sampleImage()])
+        XCTAssertFalse(draft.clipboardStillHoldsTheCopiedPhoto)
+
+        draft.setSource(try sampleImage())
+        XCTAssertFalse(draft.clipboardStillHoldsTheCopiedPhoto)
+    }
+
     func testNativeSelectorWritesTheChosenIntensity() {
         var intensity = LookIntensity.balanced
         let picker = LookSegmentedPicker(choices: LookIntensity.allCases, title: { $0.title }, label: "Intensity",
