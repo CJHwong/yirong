@@ -17,6 +17,10 @@ struct LookPalette: View {
         case .softGlam: return [Color(red: 0.85, green: 0.74, blue: 0.54), .brown.opacity(0.7), .pink.opacity(0.5)]
         case .sparkling: return [.pink.opacity(0.4), .purple.opacity(0.4), Color(red: 0.9, green: 0.84, blue: 0.73)]
         case .festival: return [.purple.opacity(0.5), .cyan.opacity(0.6), .pink.opacity(0.7)]
+        case .villageElder: return [Color(red: 0.80, green: 0.58, blue: 0.44), .brown.opacity(0.7), .orange.opacity(0.5)]
+        case .animated: return [.cyan.opacity(0.7), .orange.opacity(0.6), .indigo.opacity(0.6)]
+        case .dwarf: return [.brown.opacity(0.8), .orange.opacity(0.6), .gray]
+        case .caricature: return [.black, .purple.opacity(0.5), .yellow.opacity(0.6)]
         }
     }
 

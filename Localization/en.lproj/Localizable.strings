@@ -261,3 +261,27 @@
 "Restart Now" = "Restart Now";
 "Later" = "Later";
 "The language switches when Yirong starts again." = "The language switches when Yirong starts again.";
+
+"Fun" = "Fun";
+
+
+"3D Animation" = "3D Animation";
+"Caricature" = "Caricature";
+"A hero of an animated feature film" = "A hero of an animated feature film";
+"An exaggerated hand-drawn portrait" = "An exaggerated hand-drawn portrait";
+"Makeup looks preserve your facial structure. Fun looks transform you into an original stylized character. Live face swaps may not preserve every detail." = "Makeup looks preserve your facial structure. Fun looks transform you into an original stylized character. Live face swaps may not preserve every detail.";
+"look.prompt.fun.intensity.subtle" = "Use gentle stylization: keep the proportions close to the photo while clearly adopting the style.";
+"look.prompt.fun.intensity.balanced" = "Use full stylization: the features are clearly stylized while the person stays recognizable.";
+"look.prompt.fun.intensity.bold" = "Use maximum exaggeration: push the proportions and expression as far as the style allows while the person stays recognizable.";
+"look.prompt.style.animated" = "Redraw the person as the hero of a 3D animated feature film: smooth stylized skin, large expressive eyes, soft rounded features, and cinematic lighting.";
+"look.prompt.style.caricature" = "Draw a lively hand-drawn caricature of the person: exaggerate their most distinctive features, such as a larger nose, bigger ears, a wider grin, and expressive brows, in a playful style.";
+
+"Fantasy Dwarf" = "Fantasy Dwarf";
+"A stocky fantasy villager" = "A stocky fantasy villager";
+"look.prompt.fun.identity" = "Redraw the attached photo of the same person in the style described below.\nKeep the pose, framing, camera angle, background, clothing, and hairstyle unchanged.\nKeep the person recognizable: carry their face shape, expression, and distinguishing features into the result.\nDo not copy or imitate any existing copyrighted character, film, studio, or franchise. The result must be an original character design in the style described below.";
+"look.prompt.fun.finish" = "Keep the background, clothing, and overall composition unchanged. Do not add text, watermarks, or a collage.\nDo not copy or imitate any existing copyrighted character, film, studio, or franchise.\nThe result must be an original character design in the style described above.";
+"look.prompt.style.dwarf" = "Turn the person into a dwarven villager: a short, sturdy build held in the same pose, a broad nose, ruddy cheeks, thick brows, and weathered hands, like a craftsman from a fantasy village.";
+
+"Village Elder" = "Village Elder";
+"Big ears, broad nose, weathered skin" = "Big ears, broad nose, weathered skin";
+"look.prompt.style.villageElder" = "Turn the person into a friendly village elder with exaggerated features: very large ears, a broad nose, a wide warm grin, and deeply weathered, sun-tanned skin. Photorealistic, with natural skin tones.";

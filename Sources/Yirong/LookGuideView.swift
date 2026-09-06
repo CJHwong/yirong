@@ -475,7 +475,7 @@ struct LookGuideView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("About Create a Look").font(.headline)
             Text("Your photo stays in Yirong until you paste it into another app.")
-            Text("These looks apply makeup while preserving your facial structure. Live face swaps may not preserve every detail.")
+            Text("Makeup looks preserve your facial structure. Fun looks transform you into an original stylized character. Live face swaps may not preserve every detail.")
             Text("The main camera pauses while this window is open. Start the camera only when you need a photo.")
             Text("You can close this window and resume your draft while Yirong is open.")
             HStack {

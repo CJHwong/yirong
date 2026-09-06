@@ -6,14 +6,30 @@ import SwiftUI
 @MainActor
 final class LookGuideTests: XCTestCase {
     func testEveryPresetRestrictsChangesToTheFace() {
-        XCTAssertEqual(LookStyle.allCases.count, 12)
-        for style in LookStyle.allCases {
+        for style in LookStyle.allCases where !style.isTransformation {
             let prompt = style.prompt(intensity: .balanced)
             XCTAssertTrue(prompt.contains("Apply makeup only"))
             XCTAssertTrue(prompt.contains("Do not reshape"))
             XCTAssertTrue(prompt.contains("Keep my hair, clothing, accessories, and background unchanged"))
             XCTAssertTrue(prompt.contains("same person"))
         }
+    }
+
+    func testFunPresetsTransformWithoutNamingProtectedCharacters() {
+        for style in LookStyle.allCases where style.isTransformation {
+            let prompt = style.prompt(intensity: .bold)
+            XCTAssertTrue(prompt.contains("original character"))
+            XCTAssertTrue(prompt.contains("Do not copy or imitate any existing copyrighted character"))
+            XCTAssertTrue(prompt.contains("Keep the pose, framing"))
+            for name in ["Shrek", "Disney", "Pixar", "DreamWorks", "Ghibli", "Shrek the Third"] {
+                XCTAssertNil(prompt.range(of: name), "\(style) must not name a protected character or studio")
+            }
+            XCTAssertNil(prompt.range(of: "swamp"))
+            XCTAssertNil(prompt.range(of: "ogre"))
+            XCTAssertNil(prompt.range(of: "chibi"))
+            XCTAssertNil(prompt.range(of: "Apply makeup only"))
+        }
+        XCTAssertEqual(LookStyle.allCases.filter { $0.isTransformation }.count, 4)
     }
 
     func testPromptRequiresThePhotoCopiedAndTheChatOpened() throws {
@@ -37,9 +53,14 @@ final class LookGuideTests: XCTestCase {
         for style in LookStyle.allCases {
             for intensity in LookIntensity.allCases {
                 let prompt = style.prompt(intensity: intensity, bundle: bundle)
-                XCTAssertTrue(prompt.contains("只能在原有臉孔上加上彩妝"))
-                XCTAssertTrue(prompt.contains("不得改變五官結構"))
-                XCTAssertTrue(prompt.contains("保持頭髮、服裝、配件與背景不變"))
+                if style.isTransformation {
+                    XCTAssertTrue(prompt.contains("原創角色"))
+                    XCTAssertTrue(prompt.contains("不得複製或模仿任何受版權保護的既有角色"))
+                } else {
+                    XCTAssertTrue(prompt.contains("只能在原有臉孔上加上彩妝"))
+                    XCTAssertTrue(prompt.contains("不得改變五官結構"))
+                    XCTAssertTrue(prompt.contains("保持頭髮、服裝、配件與背景不變"))
+                }
                 XCTAssertNil(prompt.range(of: "[A-Za-z]", options: .regularExpression))
             }
         }

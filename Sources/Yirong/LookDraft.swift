@@ -5,6 +5,7 @@ import Vision
 enum LookStyle: String, CaseIterable, Identifiable {
     case fresh, polished, evening, classic, wuxia, cyberpunk
     case peach, rose, latte, softGlam, sparkling, festival
+    case villageElder, animated, dwarf, caricature
 
     var id: String { rawValue }
 
@@ -22,6 +23,10 @@ enum LookStyle: String, CaseIterable, Identifiable {
         case .softGlam: return String(localized: "Soft Glam")
         case .sparkling: return String(localized: "Sparkling Eyes")
         case .festival: return String(localized: "Festival Shimmer")
+        case .villageElder: return String(localized: "Village Elder")
+        case .animated: return String(localized: "3D Animation")
+        case .dwarf: return String(localized: "Fantasy Dwarf")
+        case .caricature: return String(localized: "Caricature")
         }
     }
 
@@ -39,6 +44,10 @@ enum LookStyle: String, CaseIterable, Identifiable {
         case .softGlam: return String(localized: "Champagne eyes and satin lips")
         case .sparkling: return String(localized: "Pearl highlights and sparkling eyes")
         case .festival: return String(localized: "Pastel liner and fine shimmer")
+        case .villageElder: return String(localized: "Big ears, broad nose, weathered skin")
+        case .animated: return String(localized: "A hero of an animated feature film")
+        case .dwarf: return String(localized: "A stocky fantasy villager")
+        case .caricature: return String(localized: "An exaggerated hand-drawn portrait")
         }
     }
 
@@ -56,6 +65,10 @@ enum LookStyle: String, CaseIterable, Identifiable {
         case .softGlam: return "Apply champagne eye shadow, softly blended brown eyeliner, delicate blush, and satin rose lips. Keep visible skin texture."
         case .sparkling: return "Apply pearl eye shadow and tiny shimmer accents near the inner eye corners. Add pink blush and a sheer lip gloss."
         case .festival: return "Apply pastel lilac and aqua eyeliner, fine cosmetic shimmer on the eyelids, and a sheer berry lip gloss."
+        case .villageElder: return "Turn the person into a friendly village elder with exaggerated features: very large ears, a broad nose, a wide warm grin, and deeply weathered, sun-tanned skin. Photorealistic, with natural skin tones."
+        case .animated: return "Redraw the person as the hero of a 3D animated feature film: smooth stylized skin, large expressive eyes, soft rounded features, and cinematic lighting."
+        case .dwarf: return "Turn the person into a dwarven villager: a short, sturdy build held in the same pose, a broad nose, ruddy cheeks, thick brows, and weathered hands, like a craftsman from a fantasy village."
+        case .caricature: return "Draw a lively hand-drawn caricature of the person: exaggerate their most distinctive features, such as a larger nose, bigger ears, a wider grin, and expressive brows, in a playful style."
         }
     }
 
@@ -64,40 +77,67 @@ enum LookStyle: String, CaseIterable, Identifiable {
         case .fresh, .polished, .peach, .latte: return .everyday
         case .evening, .classic, .rose, .softGlam: return .glamour
         case .wuxia, .cyberpunk, .sparkling, .festival: return .creative
+        case .villageElder, .animated, .dwarf, .caricature: return .fun
         }
     }
 
+    /// Transformation styles redraw the person as a stylized character instead
+    /// of applying cosmetics, so they get their own prompt skeleton.
+    var isTransformation: Bool { category == .fun }
+
+    private var funIdentity: String {
+        """
+        Redraw the attached photo of the same person in the style described below.
+        Keep the pose, framing, camera angle, background, clothing, and hairstyle unchanged.
+        Keep the person recognizable: carry their face shape, expression, and distinguishing features into the result.
+        Do not copy or imitate any existing copyrighted character, film, studio, or franchise. The result must be an original character design in the style described below.
+        """
+    }
+
+    private var funFinish: String {
+        """
+        Keep the background, clothing, and overall composition unchanged. Do not add text, watermarks, or a collage.
+        Do not copy or imitate any existing copyrighted character, film, studio, or franchise.
+        The result must be an original character design in the style described above.
+        """
+    }
+
     func prompt(intensity: LookIntensity, bundle: Bundle = .main) -> String {
-        let identity = """
-        Edit the attached photo of the same person. Apply makeup only, as cosmetics on the existing face.
-        Preserving my identity takes priority over the makeup style.
-        Do not reshape, slim, enlarge, or replace any facial feature.
-        Keep my exact face shape, jawline, cheekbones, nose, eyes, eyelids, brows, lips, and facial proportions.
-        Preserve my age, skin tone, pores, freckles, moles, and other identifying details. Do not smooth my skin or apply beauty filters.
-        """
-        let finish = """
-        Keep my hair, clothing, accessories, and background unchanged. Do not add headwear or jewelry.
-        Preserve the original lighting, framing, pose, gaze, and expression. Do not redraw the portrait or imitate another person's face.
-        If a makeup effect would require changing my facial structure, omit that effect.
-        Generate one edited image without text or a collage.
-        """
+        let identity = isTransformation
+            ? bundle.localizedString(forKey: "look.prompt.fun.identity", value: funIdentity, table: nil)
+            : bundle.localizedString(forKey: "look.prompt.identity", value: """
+            Edit the attached photo of the same person. Apply makeup only, as cosmetics on the existing face.
+            Preserving my identity takes priority over the makeup style.
+            Do not reshape, slim, enlarge, or replace any facial feature.
+            Keep my exact face shape, jawline, cheekbones, nose, eyes, eyelids, brows, lips, and facial proportions.
+            Preserve my age, skin tone, pores, freckles, moles, and other identifying details. Do not smooth my skin or apply beauty filters.
+            """, table: nil)
+        let finish = isTransformation
+            ? bundle.localizedString(forKey: "look.prompt.fun.finish", value: funFinish, table: nil)
+            : bundle.localizedString(forKey: "look.prompt.finish", value: """
+            Keep my hair, clothing, accessories, and background unchanged. Do not add headwear or jewelry.
+            Preserve the original lighting, framing, pose, gaze, and expression. Do not redraw the portrait or imitate another person's face.
+            If a makeup effect would require changing my facial structure, omit that effect.
+            Generate one edited image without text or a collage.
+            """, table: nil)
         return [
-            bundle.localizedString(forKey: "look.prompt.identity", value: identity, table: nil),
+            identity,
             bundle.localizedString(forKey: "look.prompt.style.\(rawValue)", value: instruction, table: nil),
-            intensity.instruction(bundle: bundle),
-            bundle.localizedString(forKey: "look.prompt.finish", value: finish, table: nil),
+            intensity.instruction(bundle: bundle, transformation: isTransformation),
+            finish,
         ].joined(separator: "\n\n")
     }
 }
 
 enum LookCategory: String, CaseIterable, Identifiable {
-    case everyday, glamour, creative
+    case everyday, glamour, creative, fun
     var id: String { rawValue }
     var title: String {
         switch self {
         case .everyday: return String(localized: "Everyday")
         case .glamour: return String(localized: "Glamour")
         case .creative: return String(localized: "Creative")
+        case .fun: return String(localized: "Fun")
         }
     }
 }
@@ -112,14 +152,23 @@ enum LookIntensity: String, CaseIterable, Identifiable {
         case .bold: return String(localized: "Bold")
         }
     }
-    func instruction(bundle: Bundle) -> String {
+    func instruction(bundle: Bundle, transformation: Bool = false) -> String {
+        let key = transformation ? "look.prompt.fun.intensity.\(rawValue)" : "look.prompt.intensity.\(rawValue)"
         let fallback: String
-        switch self {
-        case .subtle: fallback = "Use sheer makeup colors and light coverage. Intensity changes only the cosmetics, never my facial structure."
-        case .balanced: fallback = "Use moderate makeup color and coverage. Intensity changes only the cosmetics, never my facial structure."
-        case .bold: fallback = "Use stronger makeup colors and more visible liner. Intensity changes only the cosmetics, never my facial structure."
+        if transformation {
+            switch self {
+            case .subtle: fallback = "Use gentle stylization: keep the proportions close to the photo while clearly adopting the style."
+            case .balanced: fallback = "Use full stylization: the features are clearly stylized while the person stays recognizable."
+            case .bold: fallback = "Use maximum exaggeration: push the proportions and expression as far as the style allows while the person stays recognizable."
+            }
+        } else {
+            switch self {
+            case .subtle: fallback = "Use sheer makeup colors and light coverage. Intensity changes only the cosmetics, never my facial structure."
+            case .balanced: fallback = "Use moderate makeup color and coverage. Intensity changes only the cosmetics, never my facial structure."
+            case .bold: fallback = "Use stronger makeup colors and more visible liner. Intensity changes only the cosmetics, never my facial structure."
+            }
         }
-        return bundle.localizedString(forKey: "look.prompt.intensity.\(rawValue)", value: fallback, table: nil)
+        return bundle.localizedString(forKey: key, value: fallback, table: nil)
     }
 }
 
