@@ -272,3 +272,9 @@
 "Done" = "完成";
 "About Create a Look" = "關於建立造型";
 "Back" = "返回";
+"Language" = "語言";
+"System" = "系統";
+"Restart to apply the language" = "重新啟動以套用語言";
+"Restart Now" = "立即重新啟動";
+"Later" = "稍後";
+"The language switches when Yirong starts again." = "重新啟動易容後，介面就會切換語言。";

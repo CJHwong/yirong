@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var capturingWindow = false
     @State private var sourceError: String?
     @State private var showInspector = true
+    @State private var language = AppLanguage.current
+    @State private var asksLanguageRestart = false
     /// Seconds left before the shutter, or nil when not counting down.
     @State private var countdown: Int?
 
@@ -367,6 +369,29 @@ struct ContentView: View {
                         .foregroundStyle(engine.lastTimings.faceQuality < 0.3 ? Color.orange : Color.secondary)
                 }
                 .help("How square-on the face is, from 0 to 1. Under 0.30 turns orange, and is where a swap starts to slip.")
+            }
+
+            Section("Language") {
+                Picker("Language", selection: $language) {
+                    ForEach(AppLanguage.allCases) { choice in
+                        Text(verbatim: choice.pickerTitle).tag(choice)
+                    }
+                }
+                .help("Switches the interface and the generated prompts. Takes effect after a restart.")
+                .onChange(of: language) { _, choice in
+                    guard choice != AppLanguage.current else { return }
+                    asksLanguageRestart = true
+                }
+                .confirmationDialog("Restart to apply the language",
+                                    isPresented: $asksLanguageRestart, titleVisibility: .visible) {
+                    Button("Restart Now") {
+                        AppLanguage.current = language
+                        AppLanguage.relaunch()
+                    }
+                    Button("Later", role: .cancel) { language = AppLanguage.current }
+                } message: {
+                    Text("The language switches when Yirong starts again.")
+                }
             }
         }
         .formStyle(.grouped)
