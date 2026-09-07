@@ -17,8 +17,7 @@ if let index = arguments.firstIndex(of: "--model"), index + 1 < arguments.count 
     spec = match
 }
 
-let root = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+let models = CLITools.modelsDirectory()
 
 do {
     guard let sourceImage = ImageIOHelper.load(URL(fileURLWithPath: arguments[1])) else {
@@ -28,35 +27,38 @@ do {
         throw OnnxError.runtime("cannot read target image \(arguments[2])")
     }
 
-    let pipeline = try FaceSwapPipeline(modelsDirectory: root.appendingPathComponent("Models"), spec: spec)
-    if let index = arguments.firstIndex(of: "--sharpness"), index + 1 < arguments.count {
-        pipeline.sharpness = Float(arguments[index + 1]) ?? 0.6
+    // A mistyped value used to be swapped for the default without a word, so
+    // the tool ran with settings the user never asked for. Absent flags keep
+    // the pipeline's own defaults.
+    func floatOption(_ name: String) throws -> Float? {
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else {
+            return nil
+        }
+        guard let value = Float(arguments[index + 1]) else {
+            throw OnnxError.runtime("invalid value '\(arguments[index + 1])' for \(name)")
+        }
+        return value
     }
-    if let index = arguments.firstIndex(of: "--opacity"), index + 1 < arguments.count {
-        pipeline.opacity = Float(arguments[index + 1]) ?? 1
-    }
+
+    let pipeline = try FaceSwapPipeline(modelsDirectory: models, spec: spec)
+    pipeline.sharpness = try floatOption("--sharpness") ?? pipeline.sharpness
+    pipeline.opacity = try floatOption("--opacity") ?? pipeline.opacity
     if arguments.contains("--occlusion") {
         pipeline.occlusionMaskEnabled = true
         pipeline.attach(occluder: try FaceOccluder(
-            modelPath: root.appendingPathComponent("Models").appendingPathComponent(ModelCatalog.occluderFile).path))
+            modelPath: models.appendingPathComponent(ModelCatalog.occluderFile).path))
     }
-    if let index = arguments.firstIndex(of: "--colour"), index + 1 < arguments.count {
-        pipeline.colourMatch = Float(arguments[index + 1]) ?? 0.6
-    }
+    pipeline.colourMatch = try floatOption("--colour") ?? pipeline.colourMatch
     if arguments.contains("--mouth-mask") {
         pipeline.mouthMaskEnabled = true
         pipeline.attach(landmarkDetector: try LandmarkDetector(
-            modelPath: root.appendingPathComponent("Models/2d106det_192.onnx").path))
-        if let index = arguments.firstIndex(of: "--mouth-size"), index + 1 < arguments.count {
-            pipeline.mouthMaskSize = Float(arguments[index + 1]) ?? 1
-        }
+            modelPath: models.appendingPathComponent("2d106det_192.onnx").path))
+        pipeline.mouthMaskSize = try floatOption("--mouth-size") ?? pipeline.mouthMaskSize
     }
     print("sharpness \(pipeline.sharpness), opacity \(pipeline.opacity), mouth mask \(pipeline.mouthMaskEnabled)")
     if arguments.contains("--enhance") {
         try pipeline.enableEnhancer()
-        if let index = arguments.firstIndex(of: "--enhance-blend"), index + 1 < arguments.count {
-            pipeline.enhancerBlend = Float(arguments[index + 1]) ?? 0.8
-        }
+        pipeline.enhancerBlend = try floatOption("--enhance-blend") ?? pipeline.enhancerBlend
         print("enhancer: \(pipeline.enhancer!.spec.displayName) blend \(pipeline.enhancerBlend)")
     }
     print("model: \(spec.displayName) (\(spec.cropSize)px crop)")
@@ -76,7 +78,10 @@ do {
     // Repeating the frame lets the quality gate settle, as it would live.
     var repeats = 1
     if let index = arguments.firstIndex(of: "--repeat"), index + 1 < arguments.count {
-        repeats = Int(arguments[index + 1]) ?? 1
+        guard let count = Int(arguments[index + 1]), count > 0 else {
+            throw OnnxError.runtime("--repeat must be a positive integer")
+        }
+        repeats = count
     }
     var output = targetImage
     for _ in 0..<repeats { output = try pipeline.process(targetImage, allFaces: allFaces) }
@@ -87,11 +92,14 @@ do {
                  timings.compositeMilliseconds, timings.enhanceMilliseconds,
                  timings.totalMilliseconds))
 
-    guard ImageIOHelper.save(output, to: URL(fileURLWithPath: arguments[3])) else {
+    let outputURL = URL(fileURLWithPath: arguments[3])
+    if FileManager.default.fileExists(atPath: outputURL.path), !arguments.contains("--force") {
+        throw OnnxError.runtime("\(arguments[3]) exists; pass --force to overwrite it")
+    }
+    guard ImageIOHelper.save(output, to: outputURL) else {
         throw OnnxError.runtime("cannot write \(arguments[3])")
     }
     print("wrote \(arguments[3])")
 } catch {
-    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-    exit(1)
+    CLITools.fail("\(error)")
 }

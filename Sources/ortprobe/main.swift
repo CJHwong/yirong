@@ -50,6 +50,6 @@ do {
                  (modelPath as NSString).lastPathComponent, units.rawValue,
                  loadSeconds, median, 1000.0 / median))
 } catch {
-    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
+    FileHandle.standardError.write(Data("\(error)\n".utf8))
     exit(1)
 }

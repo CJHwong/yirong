@@ -4,8 +4,16 @@ import FaceSwapKit
 setvbuf(stdout, nil, _IOLBF, 0)
 
 // fetchmodels <directory> [--required]
-let arguments = CommandLine.arguments
-let directory = URL(fileURLWithPath: arguments.count > 1 ? arguments[1] : "Models")
+let arguments = CommandLine.arguments.dropFirst()
+let knownFlags: Set<String> = ["--required"]
+if let unknown = arguments.first(where: { $0.hasPrefix("--") && !knownFlags.contains($0) }) {
+    CLITools.fail("unknown flag \(unknown); usage: fetchmodels [directory] [--required]")
+}
+guard arguments.filter({ !$0.hasPrefix("--") }).count <= 1 else {
+    CLITools.fail("usage: fetchmodels [directory] [--required]")
+}
+// A flag must never be mistaken for the directory it sits next to.
+let directory = URL(fileURLWithPath: arguments.first { !$0.hasPrefix("--") } ?? "Models")
 let requiredOnly = arguments.contains("--required")
 
 let missing = ModelCatalog.missing(in: directory, requiredOnly: requiredOnly)
@@ -31,6 +39,5 @@ do {
     }
     print("done")
 } catch {
-    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-    exit(1)
+    CLITools.fail("\(error)")
 }

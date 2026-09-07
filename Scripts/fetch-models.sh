@@ -9,8 +9,13 @@ cd "$ROOT"
 
 swift build -c release --product fetchmodels
 
-ARGS=(Models)
-if [ "${1:-}" != "--all" ]; then
-    ARGS+=(--required)
+# A typo'd flag used to pass silently as required-only, so the smaller set
+# was fetched with no complaint.
+if [ $# -eq 0 ]; then
+    exec .build/release/fetchmodels Models --required
+elif [ $# -eq 1 ] && [ "$1" = "--all" ]; then
+    exec .build/release/fetchmodels Models
+else
+    echo "usage: $0 [--all]" >&2
+    exit 2
 fi
-exec .build/release/fetchmodels "${ARGS[@]}"

@@ -4,10 +4,8 @@ import FaceSwapKit
 setvbuf(stdout, nil, _IOLBF, 0)
 
 // Saves the occlusion mask so it can be looked at, rather than trusted.
-let root = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-let models = ProcessInfo.processInfo.environment["YR_MODELS"].map { URL(fileURLWithPath: $0) }
-    ?? root.appendingPathComponent("Models")
+let models = CLITools.modelsDirectory()
+let maskDirectory = "/tmp/yirong-test"
 
 do {
     let detector = try FaceDetector(modelPath: models.appendingPathComponent("det_10g_640.onnx").path)
@@ -16,7 +14,7 @@ do {
 
     for path in CommandLine.arguments.dropFirst() {
         guard let image = ImageIOHelper.load(URL(fileURLWithPath: path)),
-              let face = try detector.detect(in: image).max(by: { $0.box.area < $1.box.area })
+              let face = CLITools.largestFace(of: try detector.detect(in: image))
         else { print("\((path as NSString).lastPathComponent): no face"); continue }
 
         let transform = similarityTransform(from: face.landmarks, to: spec.template)
@@ -34,11 +32,15 @@ do {
             visual.pixels[base] = value; visual.pixels[base+1] = value
             visual.pixels[base+2] = value; visual.pixels[base+3] = 255
         }
-        let out = "/tmp/yirong-test/mask_" + (path as NSString).lastPathComponent
+        let out = maskDirectory + "/mask_" + (path as NSString).lastPathComponent
             .replacingOccurrences(of: ".jpg", with: ".png")
-        ImageIOHelper.save(visual, to: URL(fileURLWithPath: out))
+        // The mask is the whole point of the probe: a silent save failure
+        // would leave nothing to look at.
+        try FileManager.default.createDirectory(atPath: maskDirectory, withIntermediateDirectories: true)
+        guard ImageIOHelper.save(visual, to: URL(fileURLWithPath: out)) else {
+            CLITools.fail("cannot save mask to \(out)")
+        }
     }
 } catch {
-    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-    exit(1)
+    CLITools.fail("\(error)")
 }

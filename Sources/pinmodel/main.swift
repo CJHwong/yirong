@@ -12,7 +12,16 @@ guard arguments.count >= 3 else {
 var shapes: [String: [Int64]] = [:]
 for argument in arguments.dropFirst(3) where argument.contains("=") {
     let parts = argument.split(separator: "=", maxSplits: 1)
-    shapes[String(parts[0])] = parts[1].split(separator: ",").compactMap { Int64($0) }
+    var parsed: [Int64] = []
+    for dim in parts[1].split(separator: ",") {
+        // A dropped token would pin half a shape and still report success, so
+        // anything unparsable is refused here.
+        guard let value = Int64(dim) else {
+            CLITools.fail("cannot parse dimension '\(dim)' in \(argument)")
+        }
+        parsed.append(value)
+    }
+    shapes[String(parts[0])] = parsed
 }
 if arguments.contains("--emap") {
     do {
@@ -21,8 +30,7 @@ if arguments.contains("--emap") {
         print("extracted \(count) floats")
         exit(0)
     } catch {
-        FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-        exit(1)
+        CLITools.fail("\(error)")
     }
 }
 if arguments.contains("--crop-pads") {
@@ -32,8 +40,7 @@ if arguments.contains("--crop-pads") {
         print("rewrote \(count) ConvTranspose nodes")
         exit(0)
     } catch {
-        FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-        exit(1)
+        CLITools.fail("\(error)")
     }
 }
 do {
@@ -44,6 +51,5 @@ do {
         pinBatchToOne: arguments.contains("--batch1"))
     print(changed ? "pinned" : "already concrete")
 } catch {
-    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-    exit(1)
+    CLITools.fail("\(error)")
 }

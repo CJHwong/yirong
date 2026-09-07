@@ -4,11 +4,20 @@ import simd
 
 // Times each pipeline stage at the app's real capture resolution, so the cost
 // of the Swift-side image handling is visible separately from model inference.
-let root = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+let models = CLITools.modelsDirectory()
 let sourcePath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "/tmp/yirong-test/source_face.jpg"
 let framePath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "/tmp/yirong-test/webcam1.jpg"
-let iterations = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3])! : 15
+let iterations: Int
+if CommandLine.arguments.count > 3 {
+    // Zero or less would run no samples and crash the median instead of
+    // saying why, and a non-number used to crash outright.
+    guard let value = Int(CommandLine.arguments[3]), value > 0 else {
+        CLITools.fail("iterations must be a positive integer, got '\(CommandLine.arguments[3])'")
+    }
+    iterations = value
+} else {
+    iterations = 15
+}
 
 func pad(_ text: String, _ width: Int) -> String {
     text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
@@ -35,11 +44,11 @@ do {
     }
     print("frame \(frame.width)x\(frame.height)")
 
-    let pipeline = try FaceSwapPipeline(modelsDirectory: root.appendingPathComponent("Models"))
+    let pipeline = try FaceSwapPipeline(modelsDirectory: models)
     guard try pipeline.setSource(sourceImage) else { throw OnnxError.runtime("no source face") }
 
     let faces = try pipeline.detector.detect(in: frame)
-    guard let target = faces.max(by: { $0.box.area < $1.box.area }) else {
+    guard let target = CLITools.largestFace(of: faces) else {
         throw OnnxError.runtime("no face in frame")
     }
 
@@ -76,7 +85,8 @@ do {
     print(String(format: "  swap    (warp+blob+model)      %7.2f ms", swapMs))
     print(String(format: "  composite                      %7.2f ms", compositeMs))
     print(String(format: "  pipeline total                 %7.2f ms  -> %.1f fps", fullMs, 1000 / fullMs))
-    print(String(format: "  + makeCGImage (app does this)  %7.2f ms  -> %.1f fps", fullMs + cgMs, 1000 / (fullMs + cgMs)))
+    print(String(format: "  + makeCGImage (app does this)  %7.2f ms  -> %.1f fps",
+                 fullMs + cgMs, 1000 / (fullMs + cgMs)))
     print(String(format: "  fast detect (1 in 3)           %7.2f ms  -> %.1f fps  (saves %.1f ms)",
                  fastMs, 1000 / fastMs, fullMs - fastMs))
     print(String(format: "  with mouth mask                %7.2f ms  -> %.1f fps  (costs %.1f ms)",
@@ -108,15 +118,18 @@ do {
     }
     let latentMs = try time(iterations) { _ = try pipeline.swapper.latent(forRawEmbedding: embedding) }
     let swapModel = try OnnxModel(
-        path: root.appendingPathComponent("Models").appendingPathComponent(swapSpec.fileName).path)
+        path: models.appendingPathComponent(swapSpec.fileName).path)
     let swapInputs: [String: Tensor] = [
         swapModel.inputNames.contains("target") ? "target" : swapModel.inputNames[0]:
             swapCrop.blob(mean: swapSpec.mean, standardDeviation: swapSpec.standardDeviation),
         swapModel.inputNames.contains("source") ? "source" : swapModel.inputNames[1]:
-            Tensor(shape: [1, 512], data: try pipeline.swapper.latent(forRawEmbedding: embedding)),
+            Tensor(shape: [1, 512], data: try pipeline.swapper.latent(forRawEmbedding: embedding))
     ]
     let swapModelMs = try time(iterations) { _ = try swapModel.run(swapInputs) }
-    let swapRaw = try swapModel.run(swapInputs)[swapModel.outputNames[0]]!
+    let swapName = swapModel.outputNames[0]
+    guard let swapRaw = try swapModel.run(swapInputs)[swapName] else {
+        throw OnnxError.runtime("swap model produced no output named \(swapName)")
+    }
     let fromBlobMs = time(iterations) {
         _ = ImageBuffer.fromBlob(swapRaw, width: swapSpec.cropSize, height: swapSpec.cropSize, scale: 255)
     }
@@ -135,14 +148,13 @@ do {
     // Occlusion. The stages are rebuilt here from the public pieces so the
     // model's own time is visible apart from the warp, the tensor build and the
     // mask post-processing.
-    let models = root.appendingPathComponent("Models")
     let occluderPath = models.appendingPathComponent(ModelCatalog.occluderFile).path
     let occluder = try FaceOccluder(modelPath: occluderPath)
     let occluderModel = try OnnxModel(path: occluderPath)
     let scale = Float(FaceOccluder.size) / Float(pipeline.swapper.cropSize)
     var scaled = transform
-    scaled.m.0 *= scale; scaled.m.1 *= scale; scaled.m.2 *= scale
-    scaled.m.3 *= scale; scaled.m.4 *= scale; scaled.m.5 *= scale
+    scaled.m.a *= scale; scaled.m.b *= scale; scaled.m.tx *= scale
+    scaled.m.c *= scale; scaled.m.d *= scale; scaled.m.ty *= scale
 
     let occlWarpMs = time(iterations) {
         _ = frame.warped(by: scaled, width: FaceOccluder.size, height: FaceOccluder.size)
@@ -206,8 +218,12 @@ do {
         let other = try OnnxModel(path: alternate)
         let key = other.inputNames[0]
         let ms = try time(iterations) { _ = try other.run([key: occlTensor]) }
-        let mine = try occluderModel.run([occlInput: occlTensor])[occluderModel.outputNames[0]]!
-        let theirs = try other.run([key: occlTensor])[other.outputNames[0]]!
+        let mineName = occluderModel.outputNames[0]
+        let theirsName = other.outputNames[0]
+        guard let mine = try occluderModel.run([occlInput: occlTensor])[mineName],
+              let theirs = try other.run([key: occlTensor])[theirsName] else {
+            throw OnnxError.runtime("an occluder produced no output named \(mineName) / \(theirsName)")
+        }
         var worst: Float = 0
         for index in mine.data.indices {
             worst = max(worst, abs(mine.data[index] - theirs.data[index]))
@@ -232,8 +248,7 @@ do {
         var frames: [ImageBuffer] = []
         for file in files {
             guard let image = ImageIOHelper.load(URL(fileURLWithPath: framesPath + "/" + file)),
-                  let face = try pipeline.detector.detect(in: image)
-                    .max(by: { $0.box.area < $1.box.area })
+                  let face = CLITools.largestFace(of: try pipeline.detector.detect(in: image))
             else { continue }
             let (patch, patchTransform) = try pipeline.swapper.swap(
                 target: face, in: image, sourceEmbedding: embedding)
@@ -286,8 +301,7 @@ do {
     // only questions are what it costs and whether the landmarks still land in
     // the same place: the swap is aligned from them.
     if ProcessInfo.processInfo.environment["YR_DETSIZE"] != nil {
-        let baseline = try pipeline.detector.detect(in: frame)
-            .max(by: { $0.box.area < $1.box.area })!
+        let baseline = CLITools.largestFace(of: try pipeline.detector.detect(in: frame))!
         print("  ---")
         print("  detector    ms    faces   landmark drift (px, 1280x720 space)")
         for size in [320, 384, 448, 512, 640] {
@@ -298,7 +312,7 @@ do {
             let small = try FaceDetector(modelPath: path, inputSize: size)
             let ms = try time(iterations) { _ = try small.detect(in: frame) }
             let found = try small.detect(in: frame)
-            guard let face = found.max(by: { $0.box.area < $1.box.area }) else {
+            guard let face = CLITools.largestFace(of: found) else {
                 print(String(format: "  %4d      %6.2f    none", size, ms))
                 continue
             }
@@ -325,13 +339,24 @@ do {
     // what it computes. Off by default: each variant compiles its own cache
     // entry, so a full pass costs minutes.
     if ProcessInfo.processInfo.environment["YR_SWEEP"] != nil {
-        let subjects: [(String, String, Tensor, String)] = [
-            ("inswapper", swapSpec.fileName, swapInputs[swapModel.inputNames.contains("target")
-                ? "target" : swapModel.inputNames[0]]!, "target"),
-            ("xseg", ModelCatalog.occluderFile, occlTensor, "input"),
+        let inswapperKey = swapModel.inputNames.contains("target") ? "target" : swapModel.inputNames[0]
+        guard let inswapperTensor = swapInputs[inswapperKey] else {
+            throw OnnxError.runtime("no input named \(inswapperKey) prepared for the sweep")
+        }
+        struct Subject {
+            let label: String
+            let fileName: String
+            let tensor: Tensor
+        }
+        let subjects = [
+            Subject(label: "inswapper", fileName: swapSpec.fileName, tensor: inswapperTensor),
+            Subject(label: "xseg", fileName: ModelCatalog.occluderFile, tensor: occlTensor)
         ]
         print("  ---")
-        for (label, fileName, tensor, _) in subjects {
+        for subject in subjects {
+            let label = subject.label
+            let fileName = subject.fileName
+            let tensor = subject.tensor
             let path = models.appendingPathComponent(fileName).path
             for units in [ComputeUnits.cpuAndGPU, .all] {
                 for tuning in [CoreMLTuning(),
@@ -356,6 +381,5 @@ do {
     }
 
 } catch {
-    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-    exit(1)
+    CLITools.fail("\(error)")
 }

@@ -11,14 +11,12 @@ setvbuf(stdout, nil, _IOLBF, 0)
 // uses: cosine similarity between the swapped face and the source face. The
 // same score against the original target face shows how much was left behind.
 
-let root = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-let models = root.appendingPathComponent("Models")
+let models = CLITools.modelsDirectory()
 
 struct Pair { let source: String; let target: String; let name: String }
 let pairs = [
     Pair(source: "/tmp/yirong-test/other_face.jpg", target: "/tmp/yirong-test/closeup.jpg", name: "male->female"),
-    Pair(source: "/tmp/yirong-test/source_face.jpg", target: "/tmp/yirong-test/webcam1.jpg", name: "female->female"),
+    Pair(source: "/tmp/yirong-test/source_face.jpg", target: "/tmp/yirong-test/webcam1.jpg", name: "female->female")
 ]
 
 /// Swift's String(format:) reads %s as a C string, so passing a Swift String
@@ -55,8 +53,8 @@ do {
               let frame = ImageIOHelper.load(URL(fileURLWithPath: pair.target)) else {
             print("skip \(pair.name): cannot load images"); continue
         }
-        guard let sourceFace = try detector.detect(in: sourceImage).max(by: { $0.box.area < $1.box.area }),
-              let targetFace = try detector.detect(in: frame).max(by: { $0.box.area < $1.box.area }) else {
+        guard let sourceFace = CLITools.largestFace(of: try detector.detect(in: sourceImage)),
+              let targetFace = CLITools.largestFace(of: try detector.detect(in: frame)) else {
             print("skip \(pair.name): no face"); continue
         }
         let sourceRaw = try recognizer.embed(face: sourceFace, in: sourceImage)
@@ -65,6 +63,12 @@ do {
             sourceEmbedding: sourceRaw,
             sourceIdentity: l2Normalised(sourceRaw),
             targetIdentity: l2Normalised(try recognizer.embed(face: targetFace, in: frame))))
+    }
+
+    // Every pair skipped: with nothing to time, the loop below would crash on
+    // an empty median instead of saying why.
+    guard !prepared.isEmpty else {
+        CLITools.fail("no pair could be prepared; check \(pairs.map(\.source).joined(separator: ", "))")
     }
 
     print(pad("model", 24) + padLeft("ms", 8) + padLeft("id(src)", 10)
@@ -103,8 +107,7 @@ do {
                 compositor.paste(patch: patch, transform: transform, into: &output)
 
                 // Re-detect in the result: a model that wrecks the face fails here.
-                guard let swappedFace = try detector.detect(in: output)
-                        .max(by: { $0.box.area < $1.box.area }) else {
+                guard let swappedFace = CLITools.largestFace(of: try detector.detect(in: output)) else {
                     sourceScores.append(-1); targetScores.append(-1); continue
                 }
                 let identity = l2Normalised(try recognizer.embed(face: swappedFace, in: output))
@@ -128,6 +131,5 @@ do {
         }
     }
 } catch {
-    FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-    exit(1)
+    CLITools.fail("\(error)")
 }
