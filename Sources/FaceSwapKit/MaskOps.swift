@@ -26,37 +26,44 @@ struct Mask {
         var scratch = [Float](repeating: 0, count: width * height)
 
         runningMinimum(source: values, destination: &scratch,
-                       majorCount: height, minorCount: width, majorStride: width, minorStride: 1,
-                       half: half)
+                       axis: Axis(majorCount: height, minorCount: width,
+                                  majorStride: width, minorStride: 1, half: half))
         runningMinimum(source: scratch, destination: &values,
-                       majorCount: width, minorCount: height, majorStride: 1, minorStride: width,
-                       half: half)
+                       axis: Axis(majorCount: width, minorCount: height,
+                                  majorStride: 1, minorStride: width, half: half))
+    }
+
+    /// The geometry of one axis of the sliding window.
+    private struct Axis {
+        let majorCount: Int
+        let minorCount: Int
+        let majorStride: Int
+        let minorStride: Int
+        let half: Int
     }
 
     /// Sliding-window minimum along one axis. Out-of-range taps count as zero,
     /// which matches cv2.erode's default border handling for this mask.
-    private func runningMinimum(source: [Float], destination: inout [Float],
-                                majorCount: Int, minorCount: Int,
-                                majorStride: Int, minorStride: Int, half: Int) {
-        var deque = [Int](repeating: 0, count: minorCount)
-        for major in 0..<majorCount {
-            let base = major * majorStride
+    private func runningMinimum(source: [Float], destination: inout [Float], axis: Axis) {
+        var deque = [Int](repeating: 0, count: axis.minorCount)
+        for major in 0..<axis.majorCount {
+            let base = major * axis.majorStride
             var head = 0, tail = 0
 
-            for index in 0..<minorCount {
-                let windowEnd = index + half
-                if windowEnd < minorCount {
-                    let value = source[base + windowEnd * minorStride]
-                    while tail > head, source[base + deque[tail - 1] * minorStride] >= value { tail -= 1 }
+            for index in 0..<axis.minorCount {
+                let windowEnd = index + axis.half
+                if windowEnd < axis.minorCount {
+                    let value = source[base + windowEnd * axis.minorStride]
+                    while tail > head, source[base + deque[tail - 1] * axis.minorStride] >= value { tail -= 1 }
                     deque[tail] = windowEnd; tail += 1
                 }
-                let windowStart = index - half
+                let windowStart = index - axis.half
                 while head < tail, deque[head] < windowStart { head += 1 }
 
                 // A window overhanging either edge includes the zero border.
-                let touchesBorder = (index - half) < 0 || (index + half) >= minorCount
-                let minimum = head < tail ? source[base + deque[head] * minorStride] : 0
-                destination[base + index * minorStride] = touchesBorder ? 0 : minimum
+                let touchesBorder = (index - axis.half) < 0 || (index + axis.half) >= axis.minorCount
+                let minimum = head < tail ? source[base + deque[head] * axis.minorStride] : 0
+                destination[base + index * axis.minorStride] = touchesBorder ? 0 : minimum
             }
         }
     }
@@ -94,8 +101,10 @@ struct Mask {
         }
     }
 
-    static func gaussianKernel(size: Int) -> [Float] {
-        let sigma = 0.3 * (Float(size - 1) * 0.5 - 1) + 0.8
+    /// Normalised Gaussian kernel. `sigma` defaults to OpenCV's rule, which is
+    /// what the mask feather was tuned with; the sharpen blur uses its own.
+    static func gaussianKernel(size: Int, sigma sigmaOverride: Float? = nil) -> [Float] {
+        let sigma = sigmaOverride ?? 0.3 * (Float(size - 1) * 0.5 - 1) + 0.8
         let half = size / 2
         var kernel = [Float](repeating: 0, count: size)
         var total: Float = 0

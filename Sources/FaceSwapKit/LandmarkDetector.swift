@@ -39,7 +39,9 @@ public final class LandmarkDetector {
         }
 
         // Some variants emit 3 components per point; keep the last 106 points.
-        let componentsPerPoint = prediction.data.count >= 3000 ? 3 : 2
+        // The 2-component form is 106 x 2 = 212 elements, so the split sits
+        // between 212 and 318, where the 3-component variant starts.
+        let componentsPerPoint = prediction.data.count > 2 * Self.pointCount ? 3 : 2
         let total = prediction.data.count / componentsPerPoint
         let firstPoint = max(total - Self.pointCount, 0)
 

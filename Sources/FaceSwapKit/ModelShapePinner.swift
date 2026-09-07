@@ -15,11 +15,14 @@ public enum ModelShapePinner {
     public enum PinError: Error, CustomStringConvertible {
         case unreadable(String)
         case noInputs(String)
+        case unknownInput(String, String)
 
         public var description: String {
             switch self {
             case .unreadable(let path): return "cannot parse \(path) as ONNX"
             case .noInputs(let path): return "\(path) declares no graph inputs"
+            case .unknownInput(let name, let path):
+                return "no graph input named \(name) in \(path)"
             }
         }
     }
@@ -42,33 +45,49 @@ public enum ModelShapePinner {
         }
         guard !model.graph.input.isEmpty else { throw PinError.noInputs(source.path) }
 
+        // A requested shape whose name matches nothing pins nothing and used
+        // to pass silently, so a typo'd input name read as success.
+        let known = Set(model.graph.input.map(\.name))
+        if let unknown = inputShapes.keys.first(where: { !known.contains($0) }) {
+            throw PinError.unknownInput(unknown, source.path)
+        }
+
         var changed = false
         for index in model.graph.input.indices {
-            let name = model.graph.input[index].name
             guard case .tensorType = model.graph.input[index].type.value else { continue }
-
-            var dimensions = model.graph.input[index].type.tensorType.shape.dim
-            if let shape = inputShapes[name] {
-                for position in dimensions.indices where position < shape.count {
-                    if dimensions[position].dimValue != shape[position] {
-                        dimensions[position].dimValue = shape[position]
-                        changed = true
-                    }
-                }
-            } else if pinBatchToOne, !dimensions.isEmpty {
-                // A symbolic dimension carries dim_param instead of dim_value;
-                // assigning dim_value replaces it, since they share a oneof.
-                if case .dimParam = dimensions[0].value {
-                    dimensions[0].dimValue = 1
-                    changed = true
-                }
+            let name = model.graph.input[index].name
+            let dimensions = model.graph.input[index].type.tensorType.shape.dim
+            let pinned = pin(dimensions: dimensions, shape: inputShapes[name],
+                             pinBatchToOne: pinBatchToOne)
+            if pinned != dimensions {
+                model.graph.input[index].type.tensorType.shape.dim = pinned
+                changed = true
             }
-            model.graph.input[index].type.tensorType.shape.dim = dimensions
         }
 
         guard changed || source != destination else { return false }
         try model.serializedData().write(to: destination)
         return changed
+    }
+
+    /// Pins one input's dimensions. `shape` sets them element by element;
+    /// without it, `pinBatchToOne` replaces a symbolic leading dimension with 1.
+    /// A symbolic dimension carries dim_param instead of dim_value; assigning
+    /// dim_value replaces it, since they share a oneof.
+    private static func pin(dimensions: [Onnx_TensorShapeProto.Dimension],
+                            shape: [Int64]?, pinBatchToOne: Bool) -> [Onnx_TensorShapeProto.Dimension] {
+        var dimensions = dimensions
+        if let shape {
+            for position in dimensions.indices where position < shape.count {
+                if dimensions[position].dimValue != shape[position] {
+                    dimensions[position].dimValue = shape[position]
+                }
+            }
+        } else if pinBatchToOne, !dimensions.isEmpty,
+                  case .dimParam = dimensions[0].value {
+            dimensions[0].dimValue = 1
+        }
+        return dimensions
     }
 }
 
@@ -100,7 +119,24 @@ public enum EmbeddingMapExtractor {
 
         var values: [Float]
         if !tensor.rawData.isEmpty {
-            values = tensor.rawData.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            // The raw block holds whatever the tensor declares, so its byte
+            // count decides the element type. Rebinding fp16 bytes as Float
+            // would read past the buffer and write a matrix of noise.
+            let elements = 512 * 512
+            let raw = tensor.rawData
+            switch raw.count {
+            case elements * 4:
+                values = raw.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            case elements * 2:
+                // ONNX raw data is little endian.
+                values = raw.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> [Float] in
+                    let halves = bytes.bindMemory(to: UInt16.self)
+                    return (0..<elements).map { Self.float(fromHalf: halves[$0]) }
+                }
+            default:
+                throw ExtractError.notFound(
+                    "\(source.path): 512x512 tensor holds \(raw.count) bytes of raw data")
+            }
         } else {
             values = tensor.floatData
         }
@@ -108,6 +144,23 @@ public enum EmbeddingMapExtractor {
 
         try values.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: destination)
         return values.count
+    }
+
+    /// IEEE 754 binary16 to Float. The SDK has no `Float(half:)`, so the
+    /// decode is spelled out.
+    private static func float(fromHalf half: UInt16) -> Float {
+        let sign: Float = (half & 0x8000) != 0 ? -1 : 1
+        let exponent = Int((half >> 10) & 0x1F)
+        let fraction = Float(half & 0x03FF)
+        switch exponent {
+        case 0:
+            // Subnormal, including zero.
+            return sign * fraction * powf(2, -14)
+        case 31:
+            return fraction == 0 ? sign * Float.infinity : Float.nan
+        default:
+            return sign * (1 + fraction / 1024) * powf(2, Float(exponent - 15))
+        }
     }
 }
 
@@ -164,7 +217,7 @@ public enum ConvTransposeCropRewriter {
             let bounds = [
                 constant(named: produced + "_start", values: [Int64](repeating: 0, count: trailing.count)),
                 constant(named: produced + "_end", values: trailing.map { -$0 }),
-                constant(named: produced + "_axes", values: axes),
+                constant(named: produced + "_axes", values: axes)
             ]
             model.graph.initializer.append(contentsOf: bounds)
 

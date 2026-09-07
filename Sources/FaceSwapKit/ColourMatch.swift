@@ -15,6 +15,45 @@ public enum ColourMatch {
         static let identity = Correction(scale: SIMD3(repeating: 1), shift: SIMD3(repeating: 0))
     }
 
+    /// Sums for one image's per-channel statistics. The mouth mask and the
+    /// swap colour match both feed these from their own sampling, which
+    /// differs: the mask samples only inside the mouth polygon, the swap
+    /// samples every second pixel of the whole patch.
+    struct Sample {
+        var sum = SIMD3<Float>()
+        var squares = SIMD3<Float>()
+        var count: Float = 0
+
+        mutating func add(_ value: SIMD3<Float>) {
+            sum += value
+            squares += value * value
+            count += 1
+        }
+    }
+
+    /// Mean-and-deviation transfer from sampled pairs, with the gain clamped.
+    /// The clamp range stays with the caller: the mouth region is flatter than
+    /// a full patch, so it tolerates a wider gain.
+    static func correction(samples source: Sample, reference: Sample,
+                           clamp: ClosedRange<Float>) -> Correction {
+        guard source.count > 16 else { return .identity }
+
+        var result = Correction.identity
+        for channel in 0..<3 {
+            let sourceMean = source.sum[channel] / source.count
+            let referenceMean = reference.sum[channel] / reference.count
+            let sourceDeviation = max(
+                (source.squares[channel] / source.count - sourceMean * sourceMean).squareRoot(), 1)
+            let referenceDeviation = max(
+                (reference.squares[channel] / reference.count - referenceMean * referenceMean).squareRoot(), 1)
+            // Clamped: a flat region would otherwise produce a wild gain.
+            result.scale[channel] =
+                min(max(referenceDeviation / sourceDeviation, clamp.lowerBound), clamp.upperBound)
+            result.shift[channel] = referenceMean - result.scale[channel] * sourceMean
+        }
+        return result
+    }
+
     /// `strength` blends between leaving the patch alone and matching fully.
     /// Full strength can overshoot when the two faces differ in more than
     /// lighting, so partial is usually better.
@@ -44,36 +83,19 @@ public enum ColourMatch {
     /// Samples every second pixel: the statistics are stable well before every
     /// pixel has been read.
     static func measure(source: ImageBuffer, reference: ImageBuffer) -> Correction {
-        var sourceSum = SIMD3<Float>(), sourceSquares = SIMD3<Float>()
-        var referenceSum = SIMD3<Float>(), referenceSquares = SIMD3<Float>()
-        var count: Float = 0
+        var sourceSample = Sample(), referenceSample = Sample()
 
         for y in stride(from: 0, to: source.height, by: 2) {
             for x in stride(from: 0, to: source.width, by: 2) {
                 let base = (y * source.width + x) * ImageBuffer.channels
-                let a = SIMD3(Float(source.pixels[base]),
-                              Float(source.pixels[base + 1]),
-                              Float(source.pixels[base + 2]))
-                let b = SIMD3(Float(reference.pixels[base]),
-                              Float(reference.pixels[base + 1]),
-                              Float(reference.pixels[base + 2]))
-                sourceSum += a; sourceSquares += a * a
-                referenceSum += b; referenceSquares += b * b
-                count += 1
+                sourceSample.add(SIMD3(Float(source.pixels[base]),
+                                       Float(source.pixels[base + 1]),
+                                       Float(source.pixels[base + 2])))
+                referenceSample.add(SIMD3(Float(reference.pixels[base]),
+                                          Float(reference.pixels[base + 1]),
+                                          Float(reference.pixels[base + 2])))
             }
         }
-        guard count > 16 else { return .identity }
-
-        var correction = Correction.identity
-        for channel in 0..<3 {
-            let sourceMean = sourceSum[channel] / count
-            let referenceMean = referenceSum[channel] / count
-            let sourceDeviation = max((sourceSquares[channel] / count - sourceMean * sourceMean).squareRoot(), 1)
-            let referenceDeviation = max((referenceSquares[channel] / count - referenceMean * referenceMean).squareRoot(), 1)
-            // Clamped: a flat patch would otherwise produce a wild gain.
-            correction.scale[channel] = min(max(referenceDeviation / sourceDeviation, 0.6), 1.7)
-            correction.shift[channel] = referenceMean - correction.scale[channel] * sourceMean
-        }
-        return correction
+        return correction(samples: sourceSample, reference: referenceSample, clamp: 0.6...1.7)
     }
 }

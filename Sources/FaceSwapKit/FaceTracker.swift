@@ -98,7 +98,7 @@ public final class FaceTracker {
         deformation = (squaredError / Float(previous.count)).squareRoot() / interocular
 
         // The similarity transform's uniform scale falls out of its linear part.
-        let scale = (transform.m.0 * transform.m.0 + transform.m.3 * transform.m.3).squareRoot()
+        let scale = (transform.m.a * transform.m.a + transform.m.c * transform.m.c).squareRoot()
         scaleChange = scale > 0 ? abs(log(scale)) : 0
     }
 

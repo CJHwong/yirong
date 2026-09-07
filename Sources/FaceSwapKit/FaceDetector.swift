@@ -35,31 +35,10 @@ public final class FaceDetector {
 
     /// Detects faces in `image`, returning coordinates in the image's own space.
     public func detect(in image: ImageBuffer) throws -> [Face] {
-        // Letterbox: scale to fit, anchor at the top-left, zero-pad the rest.
-        // This is what insightface does, and the padding position matters
-        // because detections are rescaled by a single scalar afterwards.
-        let imageRatio = Float(image.height) / Float(image.width)
-        var newWidth = inputSize
-        var newHeight = Int(Float(inputSize) * imageRatio)
-        if imageRatio > 1 {
-            newHeight = inputSize
-            newWidth = Int(Float(inputSize) / imageRatio)
-        }
-        let detectionScale = Float(newHeight) / Float(image.height)
-
-        let resized = image.resized(width: newWidth, height: newHeight)
-        var canvas = ImageBuffer(width: inputSize, height: inputSize)
-        for y in 0..<newHeight {
-            let sourceRow = y * newWidth * ImageBuffer.channels
-            let destinationRow = y * inputSize * ImageBuffer.channels
-            let rowBytes = newWidth * ImageBuffer.channels
-            canvas.pixels.replaceSubrange(
-                destinationRow..<(destinationRow + rowBytes),
-                with: resized.pixels[sourceRow..<(sourceRow + rowBytes)])
-        }
-
-        let blob = canvas.blob(mean: 127.5, inverseScale: 1.0 / 128.0)
+        let letterbox = Self.letterbox(image, inputSize: inputSize)
+        let blob = letterbox.canvas.blob(mean: 127.5, inverseScale: 1.0 / 128.0)
         let outputs = try model.run([inputName: blob])
+        let detectionScale = letterbox.scale
 
         // Outputs come back keyed by name; the graph declares them in the
         // order the pyramid expects.
@@ -68,6 +47,15 @@ public final class FaceDetector {
             throw OnnxError.runtime("expected \(strides.count * 3) detector outputs, got \(names.count)")
         }
 
+        let candidates = decodeAnchors(outputs: outputs, names: names,
+                                       detectionScale: detectionScale)
+
+        return nonMaximumSuppression(candidates, threshold: nmsThreshold)
+    }
+
+    /// Decodes every anchor above the threshold into image-space candidates.
+    private func decodeAnchors(outputs: [String: Tensor], names: [String],
+                               detectionScale: Float) -> [Face] {
         var candidates: [Face] = []
         for (level, stride) in strides.enumerated() {
             guard let scores = outputs[names[level]],
@@ -113,7 +101,33 @@ public final class FaceDetector {
                 }
             }
         }
+        return candidates
+    }
 
-        return nonMaximumSuppression(candidates, threshold: nmsThreshold)
+    /// The letterboxed input: scale to fit, anchor at the top-left, zero-pad
+    /// the rest. This is what insightface does, and the padding position
+    /// matters because detections are rescaled by a single scalar afterwards.
+    private static func letterbox(_ image: ImageBuffer,
+                                  inputSize: Int) -> (canvas: ImageBuffer, scale: Float) {
+        let imageRatio = Float(image.height) / Float(image.width)
+        var newWidth = inputSize
+        var newHeight = Int(Float(inputSize) * imageRatio)
+        if imageRatio > 1 {
+            newHeight = inputSize
+            newWidth = Int(Float(inputSize) / imageRatio)
+        }
+        let scale = Float(newHeight) / Float(image.height)
+
+        let resized = image.resized(width: newWidth, height: newHeight)
+        var canvas = ImageBuffer(width: inputSize, height: inputSize)
+        for y in 0..<newHeight {
+            let sourceRow = y * newWidth * ImageBuffer.channels
+            let destinationRow = y * inputSize * ImageBuffer.channels
+            let rowBytes = newWidth * ImageBuffer.channels
+            canvas.pixels.replaceSubrange(
+                destinationRow..<(destinationRow + rowBytes),
+                with: resized.pixels[sourceRow..<(sourceRow + rowBytes)])
+        }
+        return (canvas, scale)
     }
 }

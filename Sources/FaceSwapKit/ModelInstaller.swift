@@ -119,7 +119,13 @@ public final class ModelInstaller: NSObject, @unchecked Sendable {
             }
         }
 
-        switch entry.preparation {
+        try apply(entry.preparation, to: raw, installed: installed, entry: entry)
+    }
+
+    /// Runs a downloaded model's preparation steps into the models directory.
+    private func apply(_ preparation: ModelCatalog.Preparation,
+                       to raw: URL, installed: URL, entry: ModelCatalog.Entry) throws {
+        switch preparation {
         case .none:
             try FileManager.default.copyItem(at: raw, to: installed)
         case .pinInputs(let shapes):
@@ -164,7 +170,7 @@ public final class ModelInstaller: NSObject, @unchecked Sendable {
         defer { session.finishTasksAndInvalidate() }
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            reporter.continuation = continuation
+            reporter.setContinuation(continuation)
             session.downloadTask(with: url).resume()
         }
         onFraction(1)
@@ -178,23 +184,40 @@ public final class ModelInstaller: NSObject, @unchecked Sendable {
 private final class DownloadReporter: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let destination: URL
     private let onFraction: @Sendable (Double) -> Void
+
+    // Delegate callbacks and the awaiting task touch these from different
+    // threads, so the resume-once state goes through a lock.
+    private let lock = NSLock()
     private var lastReport = Date.distantPast
     private var finished = false
-    var continuation: CheckedContinuation<Void, Error>?
+    private var continuation: CheckedContinuation<Void, Error>?
 
     init(destination: URL, onFraction: @escaping @Sendable (Double) -> Void) {
         self.destination = destination
         self.onFraction = onFraction
     }
 
+    func setContinuation(_ continuation: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        self.continuation = continuation
+        lock.unlock()
+    }
+
     private func finish(_ result: Result<Void, Error>) {
-        guard !finished else { return }
-        finished = true
-        switch result {
-        case .success: continuation?.resume()
-        case .failure(let error): continuation?.resume(throwing: error)
+        let pending: CheckedContinuation<Void, Error>?
+        lock.lock()
+        if finished {
+            pending = nil
+        } else {
+            finished = true
+            pending = continuation
+            continuation = nil
         }
-        continuation = nil
+        lock.unlock()
+        switch result {
+        case .success: pending?.resume()
+        case .failure(let error): pending?.resume(throwing: error)
+        }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
@@ -203,8 +226,13 @@ private final class DownloadReporter: NSObject, URLSessionDownloadDelegate, @unc
                     totalBytesExpectedToWrite: Int64) {
         guard totalBytesExpectedToWrite > 0 else { return }
         // Ten reports a second is plenty for a progress bar.
-        guard Date().timeIntervalSince(lastReport) > 0.1 else { return }
+        lock.lock()
+        guard Date().timeIntervalSince(lastReport) > 0.1 else {
+            lock.unlock()
+            return
+        }
         lastReport = Date()
+        lock.unlock()
         onFraction(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
     }
 

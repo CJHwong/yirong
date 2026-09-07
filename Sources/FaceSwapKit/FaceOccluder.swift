@@ -36,8 +36,8 @@ public final class FaceOccluder {
     public func mask(for image: ImageBuffer, transform: Affine, cropSize: Int) throws -> [Float] {
         let scale = Float(Self.size) / Float(cropSize)
         var scaled = transform
-        scaled.m.0 *= scale; scaled.m.1 *= scale; scaled.m.2 *= scale
-        scaled.m.3 *= scale; scaled.m.4 *= scale; scaled.m.5 *= scale
+        scaled.m.a *= scale; scaled.m.b *= scale; scaled.m.tx *= scale
+        scaled.m.c *= scale; scaled.m.d *= scale; scaled.m.ty *= scale
         let crop = image.warped(by: scaled, width: Self.size, height: Self.size)
         let outputs = try model.run([inputName: crop.blobNHWC()])
         guard let result = outputs[model.outputNames[0]] else {

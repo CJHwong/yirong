@@ -200,12 +200,13 @@ public extension ImageBuffer {
     }
 
     func makeCGImage() -> CGImage? {
-        var pixels = self.pixels
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        return pixels.withUnsafeMutableBytes { raw -> CGImage? in
+        // makeImage() copies the data itself, so handing it the pixels
+        // directly skips a full-frame copy per save.
+        return pixels.withUnsafeBytes { raw -> CGImage? in
             guard let context = CGContext(
-                data: raw.baseAddress, width: width, height: height,
+                data: UnsafeMutableRawPointer(mutating: raw.baseAddress), width: width, height: height,
                 bitsPerComponent: 8, bytesPerRow: width * Self.channels,
                 space: colorSpace, bitmapInfo: info) else { return nil }
             return context.makeImage()
@@ -224,10 +225,10 @@ public extension ImageBuffer {
                 for y in 0..<height {
                     let row = y * rowBytes
                     for x in 0..<width {
-                        let from = row + x * Self.channels
-                        let to = row + (width - 1 - x) * Self.channels
+                        let sourceIndex = row + x * Self.channels
+                        let targetIndex = row + (width - 1 - x) * Self.channels
                         for channel in 0..<Self.channels {
-                            destination[to + channel] = source[from + channel]
+                            destination[targetIndex + channel] = source[sourceIndex + channel]
                         }
                     }
                 }

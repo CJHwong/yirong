@@ -5,7 +5,7 @@ import simd
 /// Each family prepares the ArcFace vector differently. Taken from
 /// facefusion's prepare_source_embedding; getting this wrong yields a face that
 /// is aligned correctly but is not the right person.
-public enum EmbeddingConversion {
+public enum EmbeddingConversion: Sendable {
     /// inswapper multiplies by a 512x512 matrix stored inside its own ONNX
     /// initialisers, extracted to a sidecar by `pinmodel --emap`.
     case embeddingMap(fileName: String)
@@ -30,7 +30,7 @@ public enum EmbeddingConversion {
 /// crop size, the input normalisation and how the identity vector is prepared.
 /// Values follow facefusion's model registry, which is the reference for every
 /// checkpoint here except inswapper, where insightface is.
-public struct SwapModelSpec: Identifiable, Hashable {
+public struct SwapModelSpec: Identifiable, Hashable, Sendable {
     public let id: String
     public let displayName: String
     public let fileName: String
@@ -59,21 +59,21 @@ public struct SwapModelSpec: Identifiable, Hashable {
     static let arcFace128: [SIMD2<Float>] = [
         SIMD2(0.36167656, 0.40387734), SIMD2(0.63696719, 0.40235469),
         SIMD2(0.50019687, 0.56044219), SIMD2(0.38710391, 0.72160547),
-        SIMD2(0.61507734, 0.72034453),
+        SIMD2(0.61507734, 0.72034453)
     ]
 
     /// arcface_112_v1, used by simswap and ghost.
     static let arcFace112v1: [SIMD2<Float>] = [
         SIMD2(0.35473214, 0.45658929), SIMD2(0.64526786, 0.45658929),
         SIMD2(0.50000000, 0.61154464), SIMD2(0.37913393, 0.77687500),
-        SIMD2(0.62086607, 0.77687500),
+        SIMD2(0.62086607, 0.77687500)
     ]
 
     /// mtcnn_512, used by hififace.
     static let mtcnn512: [SIMD2<Float>] = [
         SIMD2(0.36562865, 0.46733799), SIMD2(0.63305391, 0.46585885),
         SIMD2(0.50019127, 0.61942959), SIMD2(0.39032951, 0.77598822),
-        SIMD2(0.61178945, 0.77476328),
+        SIMD2(0.61178945, 0.77476328)
     ]
 
     public static let inswapper128 = SwapModelSpec(
@@ -154,7 +154,7 @@ public struct SwapModelSpec: Identifiable, Hashable {
         inswapper128, simswap256, simswap512,
         ghost(1), ghost(2), ghost(3),
         hififace256, alphaface256,
-        hyperswap("a"), hyperswap("b"), hyperswap("c"),
+        hyperswap("a"), hyperswap("b"), hyperswap("c")
     ]
 
     /// Benchmarked on an M1 Pro. Identity is the ArcFace cosine between the
@@ -188,9 +188,9 @@ public struct SwapModelSpec: Identifiable, Hashable {
     /// ghost is dropped on looks rather than numbers. It scores 0.858 but reads
     /// wrong, and its id(tgt) of 0.398 is the lowest measured, so it discards
     /// more of the original face than anything else here.
-    public static var all: [SwapModelSpec] = [
+    public static let all: [SwapModelSpec] = [
         hyperswap("c"),   // 51.2ms  src 0.842  tgt 0.504
-        inswapper128,     // 63.5ms  src 0.928  tgt 0.470
+        inswapper128     // 63.5ms  src 0.928  tgt 0.470
     ]
 
     /// True when every file this model needs is present.

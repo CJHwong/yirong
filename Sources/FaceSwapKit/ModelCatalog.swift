@@ -43,7 +43,7 @@ public enum ModelCatalog {
         facefusion("models-3.0.0", "inswapper_128_fp16.onnx").absoluteString: 265,
         facefusion("models-3.1.0", "xseg_1.onnx").absoluteString: 67,
         facefusion("models-3.3.0", "hyperswap_1c_256.onnx").absoluteString: 384,
-        facefusion("models-3.0.0", "gfpgan_1.4.onnx").absoluteString: 325,
+        facefusion("models-3.0.0", "gfpgan_1.4.onnx").absoluteString: 325
     ]
 
     static func facefusion(_ repo: String, _ file: String) -> URL {
@@ -111,7 +111,7 @@ public enum ModelCatalog {
               source: .file(facefusion("models-3.0.0", "gfpgan_1.4.onnx")),
               preparation: .none,
               purpose: "Restores detail when exporting a file",
-              licence: "TencentARC · Apache-2.0", required: false),
+              licence: "TencentARC · Apache-2.0", required: false)
     ]
 
     /// Files an older version installed that nothing reads any more.

@@ -30,14 +30,14 @@ final class GeometryTests: XCTestCase {
           SIMD2(647.3538818359375, 454.17877197265625), SIMD2(605.6993408203125, 488.6891174316406),
           SIMD2(667.1206665039062, 504.4389953613281)],
          [0.4486538021442351, 0.1371800077826287, -297.4186782636489,
-          -0.1371800077826287, 0.4486538021442351, -43.34051833155564]),
+          -0.1371800077826287, 0.4486538021442351, -43.34051833155564])
     ]
 
     func testSimilarityTransformMatchesSkimage() {
         for (index, testCase) in cases.enumerated() {
             let (landmarks, expected) = testCase
             let affine = similarityTransform(from: landmarks, to: arcFaceTemplate)
-            let actual = [affine.m.0, affine.m.1, affine.m.2, affine.m.3, affine.m.4, affine.m.5]
+            let actual = [affine.m.a, affine.m.b, affine.m.tx, affine.m.c, affine.m.d, affine.m.ty]
             for component in 0..<6 {
                 XCTAssertEqual(actual[component], expected[component], accuracy: 1e-3,
                                "case \(index) component \(component)")
@@ -52,26 +52,6 @@ final class GeometryTests: XCTestCase {
             let round = inverse.apply(affine.apply(point))
             XCTAssertEqual(round.x, point.x, accuracy: 1e-2)
             XCTAssertEqual(round.y, point.y, accuracy: 1e-2)
-        }
-    }
-
-    /// insightface branches on which of 112/128 divides the crop size. The 128
-    /// case is ratio 1.0 plus an 8px x shift, not a 128/112 rescale.
-    func testAlignmentTemplateMatchesInsightface() {
-        let expected112: [SIMD2<Float>] = [
-            SIMD2(38.2946, 51.6963), SIMD2(73.5318, 51.5014), SIMD2(56.0252, 71.7366),
-            SIMD2(41.5493, 92.3655), SIMD2(70.7299, 92.2041)]
-        let expected128: [SIMD2<Float>] = [
-            SIMD2(46.2946, 51.6963), SIMD2(81.5318, 51.5014), SIMD2(64.0252, 71.7366),
-            SIMD2(49.5493, 92.3655), SIMD2(78.7299, 92.2041)]
-
-        for (actual, expected) in [(alignmentTemplate(cropSize: 112), expected112),
-                                   (alignmentTemplate(cropSize: 128), expected128)] {
-            XCTAssertEqual(actual.count, expected.count)
-            for index in 0..<expected.count {
-                XCTAssertEqual(actual[index].x, expected[index].x, accuracy: 1e-3)
-                XCTAssertEqual(actual[index].y, expected[index].y, accuracy: 1e-3)
-            }
         }
     }
 

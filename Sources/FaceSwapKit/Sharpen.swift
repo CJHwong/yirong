@@ -13,16 +13,41 @@ public extension ImageBuffer {
     func sharpened(amount: Float, radius: Int = 2) -> ImageBuffer {
         guard amount > 0.001, radius > 0 else { return self }
 
-        let kernel = gaussianKernel(radius: radius)
+        // The sharpen blur keeps its own sigma (radius/2), the one the patch
+        // softening was measured with.
+        let kernel = Mask.gaussianKernel(size: radius * 2 + 1, sigma: Float(radius) / 2)
+        let blurred = Self.separableBlur(self, kernel: kernel)
+
+        var result = self
+        result.pixels.withUnsafeMutableBufferPointer { destination in
+            blurred.withUnsafeBufferPointer { blur in
+                for index in 0..<width * height {
+                    let pixelBase = index * Self.channels
+                    let blurBase = index * 3
+                    for channel in 0..<3 {
+                        let original = Float(destination[pixelBase + channel])
+                        let detail = original - blur[blurBase + channel]
+                        destination[pixelBase + channel] =
+                            UInt8(clamping: Int((original + amount * detail).rounded()))
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /// One separable Gaussian pass, held in floats so the subtraction keeps
+    /// its precision.
+    private static func separableBlur(_ image: ImageBuffer, kernel: [Float]) -> [Float] {
         let taps = kernel.count
         let half = taps / 2
+        let width = image.width
+        let height = image.height
         let pixelCount = width * height
-
-        // Separable blur held in floats so the subtraction keeps its precision.
         var horizontal = [Float](repeating: 0, count: pixelCount * 3)
         var blurred = [Float](repeating: 0, count: pixelCount * 3)
 
-        pixels.withUnsafeBufferPointer { source in
+        image.pixels.withUnsafeBufferPointer { source in
             horizontal.withUnsafeMutableBufferPointer { output in
                 for y in 0..<height {
                     for x in 0..<width {
@@ -64,37 +89,6 @@ public extension ImageBuffer {
                 }
             }
         }
-
-        var result = self
-        result.pixels.withUnsafeMutableBufferPointer { destination in
-            blurred.withUnsafeBufferPointer { blur in
-                for index in 0..<pixelCount {
-                    let pixelBase = index * Self.channels
-                    let blurBase = index * 3
-                    for channel in 0..<3 {
-                        let original = Float(destination[pixelBase + channel])
-                        let detail = original - blur[blurBase + channel]
-                        destination[pixelBase + channel] =
-                            UInt8(clamping: Int((original + amount * detail).rounded()))
-                    }
-                }
-            }
-        }
-        return result
+        return blurred
     }
-}
-
-func gaussianKernel(radius: Int) -> [Float] {
-    let size = radius * 2 + 1
-    let sigma = Float(radius) / 2
-    var kernel = [Float](repeating: 0, count: size)
-    var total: Float = 0
-    for index in 0..<size {
-        let distance = Float(index - radius)
-        let weight = exp(-(distance * distance) / (2 * sigma * sigma))
-        kernel[index] = weight
-        total += weight
-    }
-    for index in 0..<size { kernel[index] /= total }
-    return kernel
 }

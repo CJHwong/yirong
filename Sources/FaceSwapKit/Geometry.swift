@@ -36,14 +36,15 @@ public struct Face {
 
 /// Greedy non-maximum suppression, highest score first.
 public func nonMaximumSuppression(_ faces: [Face], threshold: Float = 0.4) -> [Face] {
-    let ordered = faces.enumerated().sorted { $0.element.score > $1.element.score }
+    let ordered = faces.sorted { $0.score > $1.score }
     var keep: [Face] = []
     var suppressed = [Bool](repeating: false, count: ordered.count)
 
-    for (position, candidate) in ordered.enumerated() where !suppressed[position] {
-        keep.append(candidate.element)
+    for position in ordered.indices where !suppressed[position] {
+        let candidate = ordered[position]
+        keep.append(candidate)
         for other in (position + 1)..<ordered.count where !suppressed[other] {
-            if candidate.element.box.intersectionOverUnion(ordered[other].element.box) > threshold {
+            if candidate.box.intersectionOverUnion(ordered[other].box) > threshold {
                 suppressed[other] = true
             }
         }
@@ -51,52 +52,36 @@ public func nonMaximumSuppression(_ faces: [Face], threshold: Float = 0.4) -> [F
     return keep
 }
 
-/// A 2x3 affine transform, laid out like OpenCV's.
+/// A 2x3 affine transform, laid out like OpenCV's: [[a, b, tx], [c, d, ty]].
 public struct Affine {
-    public var m: (Float, Float, Float, Float, Float, Float)
+    public struct Matrix {
+        public var a: Float, b: Float, tx: Float
+        public var c: Float, d: Float, ty: Float
+    }
+
+    public var m: Matrix
 
     public init(_ a: Float, _ b: Float, _ tx: Float, _ c: Float, _ d: Float, _ ty: Float) {
-        m = (a, b, tx, c, d, ty)
+        m = Matrix(a: a, b: b, tx: tx, c: c, d: d, ty: ty)
     }
 
     public func apply(_ point: SIMD2<Float>) -> SIMD2<Float> {
-        SIMD2(m.0 * point.x + m.1 * point.y + m.2,
-              m.3 * point.x + m.4 * point.y + m.5)
+        SIMD2(m.a * point.x + m.b * point.y + m.tx,
+              m.c * point.x + m.d * point.y + m.ty)
     }
 
     /// Inverse of the affine, matching cv2.invertAffineTransform.
     public func inverted() -> Affine {
-        let determinant = m.0 * m.4 - m.1 * m.3
+        let determinant = m.a * m.d - m.b * m.c
         guard abs(determinant) > 1e-12 else { return Affine(1, 0, 0, 0, 1, 0) }
         let inverseDeterminant = 1 / determinant
-        let a =  m.4 * inverseDeterminant
-        let b = -m.1 * inverseDeterminant
-        let c = -m.3 * inverseDeterminant
-        let d =  m.0 * inverseDeterminant
-        return Affine(a, b, -(a * m.2 + b * m.5),
-                      c, d, -(c * m.2 + d * m.5))
+        let a =  m.d * inverseDeterminant
+        let b = -m.b * inverseDeterminant
+        let c = -m.c * inverseDeterminant
+        let d =  m.a * inverseDeterminant
+        return Affine(a, b, -(a * m.tx + b * m.ty),
+                      c, d, -(c * m.tx + d * m.ty))
     }
-}
-
-/// Builds the alignment template for a given crop size, following
-/// insightface's estimate_norm.
-///
-/// The 128 case is not a simple rescale of the 112 one. insightface branches on
-/// which size divides the crop: 128 takes ratio 1.0 with an 8px horizontal
-/// shift, not the 128/112 scale the arithmetic suggests. inswapper was trained
-/// on crops built this way, so getting it wrong frames every face too large and
-/// off-centre.
-public func alignmentTemplate(cropSize: Int) -> [SIMD2<Float>] {
-    let ratio: Float
-    let offsetX: Float
-    if cropSize % 112 == 0 {
-        ratio = Float(cropSize) / 112.0
-        offsetX = 0
-    } else {
-        ratio = Float(cropSize) / 128.0
-        offsetX = 8.0 * ratio
-    }
-    return arcFaceTemplate.map { SIMD2($0.x * ratio + offsetX, $0.y * ratio) }
 }
 
 /// ArcFace's canonical five-point template, defined for a 112x112 crop.
@@ -107,7 +92,7 @@ public let arcFaceTemplate: [SIMD2<Float>] = [
     SIMD2(73.5318, 51.5014),
     SIMD2(56.0252, 71.7366),
     SIMD2(41.5493, 92.3655),
-    SIMD2(70.7299, 92.2041),
+    SIMD2(70.7299, 92.2041)
 ]
 
 /// Least-squares similarity transform (rotation, uniform scale, translation)
@@ -152,5 +137,5 @@ public func similarityTransform(from source: [SIMD2<Float>], to target: [SIMD2<F
     let translationY = targetMean.y - (b * sourceMean.x + a * sourceMean.y)
 
     return Affine(a, -b, translationX,
-                  b,  a, translationY)
+                  b, a, translationY)
 }

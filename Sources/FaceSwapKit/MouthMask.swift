@@ -24,12 +24,9 @@ public struct MouthMask {
 
     public init() {}
 
-    /// Blends the mouth region of `original` back over `frame`.
-    public func restore(from original: ImageBuffer,
-                        into frame: inout ImageBuffer,
-                        landmarks: [SIMD2<Float>]) {
-        guard landmarks.count >= LandmarkDetector.pointCount else { return }
-
+    /// The lower-lip polygon, scaled outward by `size`, with the upper lip and
+    /// the chin pushed out as well.
+    private func expandedPolygon(from landmarks: [SIMD2<Float>]) -> [SIMD2<Float>] {
         var polygon = Self.lowerLipOrder.map { landmarks[$0] }
         var centre = SIMD2<Float>(0, 0)
         for point in polygon { centre += point }
@@ -48,6 +45,16 @@ public struct MouthMask {
         for offset in Self.chinOffsets where offset < polygon.count {
             polygon[offset].y += (polygon[offset].y - centre.y) * 0.4
         }
+        return polygon
+    }
+
+    /// Blends the mouth region of `original` back over `frame`.
+    public func restore(from original: ImageBuffer,
+                        into frame: inout ImageBuffer,
+                        landmarks: [SIMD2<Float>]) {
+        guard landmarks.count >= LandmarkDetector.pointCount else { return }
+
+        let polygon = expandedPolygon(from: landmarks)
 
         var minX = Float.greatestFiniteMagnitude, minY = Float.greatestFiniteMagnitude
         var maxX = -Float.greatestFiniteMagnitude, maxY = -Float.greatestFiniteMagnitude
@@ -70,9 +77,9 @@ public struct MouthMask {
         // The mouth comes from the unswapped frame, so its colour follows the
         // original lighting. Matching it to the swapped face keeps the seam
         // invisible; this is the mean and deviation transfer the original masking logic does.
+        let region = Region(left: left, top: top, width: width, height: height)
         let correction = colourCorrection(original: original, frame: frame,
-                                          left: left, top: top, width: width, height: height,
-                                          mask: mask)
+                                          region: region, mask: mask)
 
         let frameWidth = frame.width
         let maskValues = mask.values
@@ -98,39 +105,35 @@ public struct MouthMask {
         }
     }
 
-    private func colourCorrection(original: ImageBuffer, frame: ImageBuffer,
-                                  left: Int, top: Int, width: Int, height: Int,
-                                  mask: Mask) -> (scale: [Float], shift: [Float]) {
-        var sourceSum = [Float](repeating: 0, count: 3), sourceSquares = [Float](repeating: 0, count: 3)
-        var frameSum = [Float](repeating: 0, count: 3), frameSquares = [Float](repeating: 0, count: 3)
-        var count: Float = 0
+    /// The rectangle the mask covers, inside the frame.
+    private struct Region {
+        let left: Int
+        let top: Int
+        let width: Int
+        let height: Int
+    }
 
-        for y in stride(from: 0, to: height, by: 2) {
-            for x in stride(from: 0, to: width, by: 2) {
-                guard mask.values[y * width + x] > 128 else { continue }
-                let offset = ((top + y) * frame.width + left + x) * ImageBuffer.channels
-                for channel in 0..<3 {
-                    let s = Float(original.pixels[offset + channel])
-                    let f = Float(frame.pixels[offset + channel])
-                    sourceSum[channel] += s; sourceSquares[channel] += s * s
-                    frameSum[channel] += f; frameSquares[channel] += f * f
-                }
-                count += 1
+    private func colourCorrection(original: ImageBuffer, frame: ImageBuffer,
+                                  region: Region, mask: Mask)
+        -> (scale: [Float], shift: [Float]) {
+        // Only pixels inside the mouth polygon are sampled.
+        var sourceSample = ColourMatch.Sample(), referenceSample = ColourMatch.Sample()
+        for y in stride(from: 0, to: region.height, by: 2) {
+            for x in stride(from: 0, to: region.width, by: 2) {
+                guard mask.values[y * region.width + x] > 128 else { continue }
+                let offset = ((region.top + y) * frame.width + region.left + x) * ImageBuffer.channels
+                sourceSample.add(SIMD3(Float(original.pixels[offset]),
+                                       Float(original.pixels[offset + 1]),
+                                       Float(original.pixels[offset + 2])))
+                referenceSample.add(SIMD3(Float(frame.pixels[offset]),
+                                          Float(frame.pixels[offset + 1]),
+                                          Float(frame.pixels[offset + 2])))
             }
         }
-        guard count > 16 else { return (scale: [1, 1, 1], shift: [0, 0, 0]) }
-
-        var scale = [Float](repeating: 1, count: 3), shift = [Float](repeating: 0, count: 3)
-        for channel in 0..<3 {
-            let sourceMean = sourceSum[channel] / count
-            let frameMean = frameSum[channel] / count
-            let sourceDeviation = max(sqrt(max(sourceSquares[channel] / count - sourceMean * sourceMean, 0)), 1)
-            let frameDeviation = max(sqrt(max(frameSquares[channel] / count - frameMean * frameMean, 0)), 1)
-            // Clamped: a near-flat mouth region can otherwise produce a wild gain.
-            scale[channel] = min(max(frameDeviation / sourceDeviation, 0.5), 2)
-            shift[channel] = frameMean - scale[channel] * sourceMean
-        }
-        return (scale, shift)
+        let correction = ColourMatch.correction(
+            samples: sourceSample, reference: referenceSample, clamp: 0.5...2)
+        return ([correction.scale.x, correction.scale.y, correction.scale.z],
+                [correction.shift.x, correction.shift.y, correction.shift.z])
     }
 
     /// Even-odd scanline fill. The crossings buffer is reused across scanlines
@@ -153,10 +156,10 @@ public struct MouthMask {
             crossings.sort()
             var pair = 0
             while pair + 1 < crossings.count {
-                let from = max(Int(crossings[pair].rounded()), 0)
-                let to = min(Int(crossings[pair + 1].rounded()), width - 1)
-                if to >= from {
-                    for x in from...to { values[y * width + x] = 255 }
+                let runStart = max(Int(crossings[pair].rounded()), 0)
+                let runEnd = min(Int(crossings[pair + 1].rounded()), width - 1)
+                if runEnd >= runStart {
+                    for x in runStart...runEnd { values[y * width + x] = 255 }
                 }
                 pair += 2
             }

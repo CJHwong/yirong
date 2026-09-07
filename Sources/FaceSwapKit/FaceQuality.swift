@@ -102,8 +102,7 @@ public struct QualityGate {
 
     public mutating func accept(_ confidence: Float) -> Bool {
         score = smoothing * score + (1 - smoothing) * confidence
-        if passing, score < stopBelow { passing = false }
-        else if !passing, score > resumeAbove { passing = true }
+        if passing, score < stopBelow { passing = false } else if !passing, score > resumeAbove { passing = true }
         return passing
     }
 

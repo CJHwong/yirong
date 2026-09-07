@@ -130,14 +130,13 @@ public final class FaceSwapper {
     /// Runs the swap and returns the raw patch plus the transform that produced
     /// the crop, so the caller can paste it back.
     public func swap(target: Face, in image: ImageBuffer, sourceEmbedding: [Float])
-        throws -> (patch: ImageBuffer, transform: Affine)
-    {
+        throws -> (patch: ImageBuffer, transform: Affine) {
         let transform = similarityTransform(from: target.landmarks, to: spec.template)
         let crop = image.warped(by: transform, width: spec.cropSize, height: spec.cropSize)
 
         let inputs: [String: Tensor] = [
             targetInput: crop.blob(mean: spec.mean, standardDeviation: spec.standardDeviation),
-            sourceInput: Tensor(shape: [1, 512], data: try latent(forRawEmbedding: sourceEmbedding)),
+            sourceInput: Tensor(shape: [1, 512], data: try latent(forRawEmbedding: sourceEmbedding))
         ]
         let outputs = try model.run(inputs)
         guard let result = outputs[model.outputNames[0]] else {
@@ -221,7 +220,7 @@ public struct Compositor {
             SIMD2<Float>(0, 0),
             SIMD2<Float>(Float(patch.width), 0),
             SIMD2<Float>(Float(patch.width), Float(patch.height)),
-            SIMD2<Float>(0, Float(patch.height)),
+            SIMD2<Float>(0, Float(patch.height))
         ].map { inverse.apply($0) }
 
         let left = max(Int(floor(corners.map(\.x).min()!)), 0)
@@ -237,7 +236,7 @@ public struct Compositor {
         // The transform maps frame pixels into patch pixels, so a scale below 1
         // means the patch is being magnified. Cubic resampling is worth its
         // extra taps only in that direction; shrinking looks the same either way.
-        let patchScale = (transform.m.0 * transform.m.0 + transform.m.3 * transform.m.3).squareRoot()
+        let patchScale = (transform.m.a * transform.m.a + transform.m.c * transform.m.c).squareRoot()
         let useCubic = patchScale < 0.95
 
         frame.pixels.withUnsafeMutableBufferPointer { destination in
@@ -245,22 +244,16 @@ public struct Compositor {
                 for y in top..<bottom {
                     // Walking the row with the affine applied incrementally
                     // avoids a matrix multiply per pixel.
-                    var sampleX = transform.m.0 * Float(left) + transform.m.1 * Float(y) + transform.m.2
-                    var sampleY = transform.m.3 * Float(left) + transform.m.4 * Float(y) + transform.m.5
+                    var sampleX = transform.m.a * Float(left) + transform.m.b * Float(y) + transform.m.tx
+                    var sampleY = transform.m.c * Float(left) + transform.m.d * Float(y) + transform.m.ty
 
                     for x in left..<right {
-                        defer { sampleX += transform.m.0; sampleY += transform.m.3 }
+                        defer { sampleX += transform.m.a; sampleY += transform.m.c }
 
                         var alpha = featherAt(x: sampleX, y: sampleY) * blend
-                        if let occlusion, occlusionSize > 1 {
-                            // The mask spans the same crop, so patch coordinates
-                            // rescale straight onto it.
-                            let scale = Float(occlusionSize) / Float(patchWidth)
-                            let ox = Int(sampleX * scale), oy = Int(sampleY * scale)
-                            if ox >= 0, oy >= 0, ox < occlusionSize, oy < occlusionSize {
-                                alpha *= occlusion[oy * occlusionSize + ox]
-                            }
-                        }
+                        alpha *= occlusionAlpha(
+                            occlusion, size: occlusionSize, sampleX: sampleX,
+                            sampleY: sampleY, patchWidth: patchWidth)
                         guard alpha > 0.002 else { continue }
 
                         let px = Int(sampleX), py = Int(sampleY)
@@ -269,39 +262,86 @@ public struct Compositor {
                         let frameOffset = (y * frameWidth + x) * ImageBuffer.channels
 
                         if useCubic, px >= 1, py >= 1, px < patchWidth - 2, py < patchHeight - 2 {
-                            let wx = cubicWeights(fx), wy = cubicWeights(fy)
-                            for channel in 0..<3 {
-                                var accumulated: Float = 0
-                                for row in 0..<4 {
-                                    let rowBase = ((py - 1 + row) * patchWidth + px - 1) * ImageBuffer.channels + channel
-                                    let a = Float(source[rowBase])
-                                    let b = Float(source[rowBase + ImageBuffer.channels])
-                                    let c = Float(source[rowBase + 2 * ImageBuffer.channels])
-                                    let d = Float(source[rowBase + 3 * ImageBuffer.channels])
-                                    accumulated += wy[row] * (wx[0] * a + wx[1] * b + wx[2] * c + wx[3] * d)
-                                }
-                                let existing = Float(destination[frameOffset + channel])
-                                destination[frameOffset + channel] =
-                                    UInt8(clamping: Int((alpha * accumulated + (1 - alpha) * existing).rounded()))
-                            }
+                            pasteCubic(source: source,
+                                       target: Target(buffer: destination, patchWidth: patchWidth,
+                                                      frameOffset: frameOffset),
+                                       corner: Corner(px: px, py: py, fx: fx, fy: fy), alpha: alpha)
                             continue
                         }
 
-                        let topLeft = (py * patchWidth + px) * ImageBuffer.channels
-                        let bottomLeft = topLeft + patchWidth * ImageBuffer.channels
-                        for channel in 0..<3 {
-                            let t = Float(source[topLeft + channel]) * (1 - fx)
-                                  + Float(source[topLeft + ImageBuffer.channels + channel]) * fx
-                            let b = Float(source[bottomLeft + channel]) * (1 - fx)
-                                  + Float(source[bottomLeft + ImageBuffer.channels + channel]) * fx
-                            let incoming = t * (1 - fy) + b * fy
-                            let existing = Float(destination[frameOffset + channel])
-                            destination[frameOffset + channel] =
-                                UInt8(clamping: Int((alpha * incoming + (1 - alpha) * existing).rounded()))
-                        }
+                        pasteLinear(source: source,
+                                    target: Target(buffer: destination, patchWidth: patchWidth,
+                                                   frameOffset: frameOffset),
+                                    corner: Corner(px: px, py: py, fx: fx, fy: fy), alpha: alpha)
                     }
                 }
             }
         }
+    }
+
+    /// Where the cubic pass lands inside the patch.
+    private struct Corner {
+        let px: Int
+        let py: Int
+        let fx: Float
+        let fy: Float
+    }
+
+    /// The frame side of one paste: the destination and where this pixel goes.
+    private struct Target {
+        let buffer: UnsafeMutableBufferPointer<UInt8>
+        let patchWidth: Int
+        let frameOffset: Int
+    }
+
+    /// The magnified-patch path: cubic resampling keeps the interpolated face
+    /// from going soft where the patch is stretched onto a larger crop.
+    private func pasteCubic(source: UnsafeBufferPointer<UInt8>,
+                            target: Target, corner: Corner, alpha: Float) {
+        let wx = cubicWeights(corner.fx), wy = cubicWeights(corner.fy)
+        for channel in 0..<3 {
+            var accumulated: Float = 0
+            for row in 0..<4 {
+                let rowBase = ((corner.py - 1 + row) * target.patchWidth + corner.px - 1)
+                    * ImageBuffer.channels + channel
+                let a = Float(source[rowBase])
+                let b = Float(source[rowBase + ImageBuffer.channels])
+                let c = Float(source[rowBase + 2 * ImageBuffer.channels])
+                let d = Float(source[rowBase + 3 * ImageBuffer.channels])
+                accumulated += wy[row] * (wx[0] * a + wx[1] * b + wx[2] * c + wx[3] * d)
+            }
+            let existing = Float(target.buffer[target.frameOffset + channel])
+            target.buffer[target.frameOffset + channel] =
+                UInt8(clamping: Int((alpha * accumulated + (1 - alpha) * existing).rounded()))
+        }
+    }
+
+    /// The plain bilinear paste.
+    private func pasteLinear(source: UnsafeBufferPointer<UInt8>,
+                             target: Target, corner: Corner, alpha: Float) {
+        let topLeft = (corner.py * target.patchWidth + corner.px) * ImageBuffer.channels
+        let bottomLeft = topLeft + target.patchWidth * ImageBuffer.channels
+        for channel in 0..<3 {
+            let t = Float(source[topLeft + channel]) * (1 - corner.fx)
+                + Float(source[topLeft + ImageBuffer.channels + channel]) * corner.fx
+            let b = Float(source[bottomLeft + channel]) * (1 - corner.fx)
+                + Float(source[bottomLeft + ImageBuffer.channels + channel]) * corner.fx
+            let incoming = t * (1 - corner.fy) + b * corner.fy
+            let existing = Float(target.buffer[target.frameOffset + channel])
+            target.buffer[target.frameOffset + channel] =
+                UInt8(clamping: Int((alpha * incoming + (1 - alpha) * existing).rounded()))
+        }
+    }
+
+    /// Scales the patch coordinates onto the occlusion mask and returns the
+    /// mask's weight there. The mask spans the same crop, so patch coordinates
+    /// rescale straight onto it.
+    private func occlusionAlpha(_ occlusion: [Float]?, size: Int,
+                                sampleX: Float, sampleY: Float, patchWidth: Int) -> Float {
+        guard let occlusion, size > 1 else { return 1 }
+        let scale = Float(size) / Float(patchWidth)
+        let ox = Int(sampleX * scale), oy = Int(sampleY * scale)
+        guard ox >= 0, oy >= 0, ox < size, oy < size else { return 1 }
+        return occlusion[oy * size + ox]
     }
 }

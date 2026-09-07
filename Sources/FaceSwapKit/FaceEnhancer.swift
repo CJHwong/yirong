@@ -21,7 +21,7 @@ public final class FaceEnhancer {
         static let ffhq512: [SIMD2<Float>] = [
             SIMD2(0.37691676, 0.46864664), SIMD2(0.62285697, 0.46912813),
             SIMD2(0.50123859, 0.61331904), SIMD2(0.39308822, 0.72541100),
-            SIMD2(0.61150205, 0.72490465),
+            SIMD2(0.61150205, 0.72490465)
         ]
 
         public static let gfpgan14 = Spec(
