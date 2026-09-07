@@ -1,0 +1,50 @@
+included:
+  - Sources
+  - Tests
+excluded:
+  - .build
+  - Vendor
+  - Sources/FaceSwapKit/onnx_shape.pb.swift
+  - Sources/COnnxRuntime
+
+# The pixel and geometry code speaks in the vocabulary of its references
+# (OpenCV, insightface): coordinates, affine coefficients and point names.
+# Renaming them would make the code harder to check against those references.
+identifier_name:
+  excluded:
+    - id
+    - x
+    - y
+    - i
+    - k
+    - m
+    - t
+    - d
+    - g
+    - p
+    - q
+    - r
+    - a
+    - b
+    - c
+    - x0
+    - x1
+    - y0
+    - y1
+    - tx
+    - ty
+    - fx
+    - fy
+    - px
+    - py
+    - ox
+    - oy
+    - wx
+    - wy
+    - dx
+    - dy
+    - na
+    - nb
+    - ms
+    - t2
+    - t3
