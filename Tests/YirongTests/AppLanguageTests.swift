@@ -18,10 +18,18 @@ final class AppLanguageTests: XCTestCase {
     func testSavingTheChoiceWritesAndRestoresAppleLanguages() {
         let defaults = UserDefaults.standard
         let original = defaults.stringArray(forKey: "AppleLanguages")
+        let originalChoice = defaults.string(forKey: "appLanguage")
         defer {
-            if let original { defaults.set(original, forKey: "AppleLanguages") }
-            else { defaults.removeObject(forKey: "AppleLanguages") }
-            defaults.removeObject(forKey: "appLanguage")
+            if let original {
+                defaults.set(original, forKey: "AppleLanguages")
+            } else {
+                defaults.removeObject(forKey: "AppleLanguages")
+            }
+            if let originalChoice {
+                defaults.set(originalChoice, forKey: "appLanguage")
+            } else {
+                defaults.removeObject(forKey: "appLanguage")
+            }
         }
 
         AppLanguage.current = .traditionalChinese
@@ -45,8 +53,11 @@ final class AppLanguageTests: XCTestCase {
         let defaults = UserDefaults.standard
         let original = defaults.string(forKey: "appLanguage")
         defer {
-            if let original { defaults.set(original, forKey: "appLanguage") }
-            else { defaults.removeObject(forKey: "appLanguage") }
+            if let original {
+                defaults.set(original, forKey: "appLanguage")
+            } else {
+                defaults.removeObject(forKey: "appLanguage")
+            }
         }
         defaults.removeObject(forKey: "appLanguage")
         XCTAssertEqual(AppLanguage.current, .system)

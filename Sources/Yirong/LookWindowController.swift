@@ -40,7 +40,9 @@ final class LookWindowController: NSObject, ObservableObject, NSWindowDelegate {
            close: { [weak self] in self?.window?.close() })
         let available = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: min(1360, available.width - 64), height: min(740, available.height - 100)),
+            contentRect: NSRect(x: 0, y: 0,
+                                width: min(1360, available.width - 64),
+                                height: min(740, available.height - 100)),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
         window.title = String(localized: "Create a Look")

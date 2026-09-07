@@ -30,7 +30,17 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     /// grow with the frame for no gain: the camera path runs at 1280 x 720.
     private static let longestSide = 1280
 
-    private var stream: SCStream?
+    /// Serialises capture handover. Two choices in quick succession would
+    /// otherwise leave the older stream running forever: the newer capture's
+    /// `stop()` can find no stream to stop while the older one is still
+    /// starting, so neither stream is ever stopped. The generation counters
+    /// that.
+    private struct CaptureState {
+        var generation = 0
+        var stream: SCStream?
+    }
+    private let captureLock = NSLock()
+    private var captureState = CaptureState()
     private let queue = DispatchQueue(label: "window.capture")
     private var observing = false
     /// A window has been chosen and its stream is still being started. The
@@ -40,8 +50,6 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
     var shouldProcess: (() -> Bool)?
     var onFrame: ((ImageBuffer) -> Void)?
-    var didDiscard: (() -> Void)?
-    private(set) var lastConversionMilliseconds: Double = 0
     /// Called when the capture ends on its own: the window closed, or the
     /// stream failed. The stream cannot be restarted, so the app picks again.
     var onStop: ((String) -> Void)?
@@ -77,7 +85,8 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         // The picker reports a cancel after a successful choice too. Acting on
         // that would tear down the capture that just started and send the app
         // back to the camera, which is a restart on the main thread.
-        guard self.stream == nil, !starting else { return }
+        let streamIdle: Bool = captureLock.withLock { captureState.stream == nil }
+        guard streamIdle, !starting else { return }
         onCancel?()
     }
 
@@ -90,6 +99,10 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     func capture(_ filter: SCContentFilter) async {
         stop()
         defer { starting = false }
+        let generation: Int = captureLock.withLock {
+            captureState.generation += 1
+            return captureState.generation
+        }
         let configuration = SCStreamConfiguration()
         // contentRect is in points; the stream wants pixels.
         let pixels = CGSize(width: filter.contentRect.width * CGFloat(filter.pointPixelScale),
@@ -104,13 +117,31 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         configuration.queueDepth = 3
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
 
+        let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
         do {
-            let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+            // Adopted before the start, so a newer capture's stop can reach
+            // this stream while the start is still pending. A capture that has
+            // been superseded is never adopted at all: its stream stays
+            // unstarted and is simply released.
+            let adopted: Bool = captureLock.withLock {
+                guard captureState.generation == generation else { return false }
+                captureState.stream = stream
+                return true
+            }
+            guard adopted else { return }
             try await stream.startCapture()
-            self.stream = stream
+            let stillCurrent: Bool = captureLock.withLock {
+                captureState.generation == generation
+            }
+            guard stillCurrent else { return }
             onStart?()
         } catch {
+            let abandoned = clearAdopted(stream)
+            let current: Bool = captureLock.withLock {
+                captureState.generation == generation
+            }
+            guard abandoned, current else { return }
             onStop?(describe(error))
         }
     }
@@ -131,14 +162,14 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
             $0.label.localizedCaseInsensitiveContains(wanted)
         }) else {
             throw NSError(domain: "WindowSource", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "no window matching \(wanted)",
+                NSLocalizedDescriptionKey: "no window matching \(wanted)"
             ])
         }
         let content = try await SCShareableContent.excludingDesktopWindows(
             true, onScreenWindowsOnly: true)
         guard let window = content.windows.first(where: { $0.windowID == match.id }) else {
             throw NSError(domain: "WindowSource", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: String(localized: "status.windowGone"),
+                NSLocalizedDescriptionKey: String(localized: "status.windowGone")
             ])
         }
         await capture(SCContentFilter(desktopIndependentWindow: window))
@@ -182,8 +213,12 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     }
 
     func stop() {
+        let stream: SCStream? = captureLock.withLock {
+            let stream = captureState.stream
+            captureState.stream = nil
+            return stream
+        }
         guard let stream else { return }
-        self.stream = nil
         Task { try? await stream.stopCapture() }
     }
 
@@ -198,12 +233,9 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
-        let conversionStart = Date()
         guard let buffer = ImageBuffer(pixelBuffer: pixelBuffer) else {
-            didDiscard?()
             return
         }
-        lastConversionMilliseconds = Date().timeIntervalSince(conversionStart) * 1000
         onFrame?(buffer)
     }
 
@@ -211,9 +243,18 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
         // A stream that has already been replaced must not clear its successor:
         // stop() would then find nothing to stop and the new capture would run
         // on with no way to reach it.
-        guard stream === self.stream else { return }
-        self.stream = nil
+        guard clearAdopted(stream) else { return }
         onStop?(describe(error))
+    }
+
+    /// Clears the adopted stream when it is still this one. Returns true when
+    /// it was, so the caller only reports a failure it actually caused.
+    private func clearAdopted(_ stream: SCStream) -> Bool {
+        captureLock.lock()
+        defer { captureLock.unlock() }
+        guard captureState.stream === stream else { return false }
+        captureState.stream = nil
+        return true
     }
 
     /// Reads the frame's status out of its attachments.

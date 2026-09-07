@@ -132,7 +132,6 @@
 /* Create a Look */
 "Start Camera" = "Start Camera";
 "Preview paused while Create a Look is open" = "Preview paused while Create a Look is open";
-"The main camera pauses while this window is open. The photo camera starts and stops with the window." = "The main camera pauses while this window is open. The photo camera starts and stops with the window.";
 "Create a Look" = "Create a Look";
 "Create a Look…" = "Create a Look…";
 "Create a facial look with Gemini or ChatGPT" = "Create a facial look with Gemini or ChatGPT";
@@ -187,7 +186,6 @@
 "Choose a facial look" = "Choose a facial look";
 "Choose a style, then copy your photo and prompt in order." = "Choose a style, then copy your photo and prompt in order.";
 "Intensity" = "Intensity";
-"Edit Prompt" = "Edit Prompt";
 "Prompt" = "Prompt";
 "Changing the style or intensity replaces your edits. Prompts use English." = "Changing the style or intensity replaces your edits. Prompts use English.";
 "Style illustrations. Your generated result will vary." = "Style illustrations. Your generated result will vary.";
@@ -248,7 +246,6 @@
 "Import an Existing Result…" = "Import an Existing Result…";
 "Makeup" = "Makeup";
 "Makeup styles" = "Makeup styles";
-"Edit Prompt…" = "Edit Prompt…";
 "Paste the prompt into the same chat, then send." = "Paste the prompt into the same chat, then send.";
 "Paste your photo into a new chat." = "Paste your photo into a new chat.";
 "Open Chat" = "Open Chat";
@@ -270,7 +267,8 @@
 "Caricature" = "Caricature";
 "A hero of an animated feature film" = "A hero of an animated feature film";
 "An exaggerated hand-drawn portrait" = "An exaggerated hand-drawn portrait";
-"Makeup looks preserve your facial structure. Fun looks transform you into an original stylized character. Live face swaps may not preserve every detail." = "Makeup looks preserve your facial structure. Fun looks transform you into an original stylized character. Live face swaps may not preserve every detail.";
+"Makeup looks preserve your facial structure. Fun looks redraw you as a stylized original character." = "Makeup looks preserve your facial structure. Fun looks redraw you as a stylized original character.";
+"Live face swaps may not preserve every detail." = "Live face swaps may not preserve every detail.";
 
 "Fantasy Dwarf" = "Fantasy Dwarf";
 "A stocky fantasy villager" = "A stocky fantasy villager";

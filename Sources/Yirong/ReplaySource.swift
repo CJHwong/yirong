@@ -12,8 +12,6 @@ import FaceSwapKit
 final class ReplaySource: FrameSource {
     var shouldProcess: (() -> Bool)?
     var onFrame: ((ImageBuffer) -> Void)?
-    var didDiscard: (() -> Void)?
-    private(set) var lastConversionMilliseconds: Double = 0
 
     private let frames: [ImageBuffer]
     private let queue = DispatchQueue(label: "replay.source", qos: .userInitiated)
@@ -45,7 +43,6 @@ final class ReplaySource: FrameSource {
         guard shouldProcess?() ?? true else { return }
         let frame = frames[next % frames.count]
         next += 1
-        lastConversionMilliseconds = 0
         onFrame?(frame)
     }
 

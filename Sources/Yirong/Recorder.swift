@@ -45,7 +45,11 @@ final class Recorder: ObservableObject {
     }
 
     func toggle(width: Int, height: Int) {
-        isRecording ? stop() : start(width: width, height: height)
+        if isRecording {
+            stop()
+        } else {
+            start(width: width, height: height)
+        }
     }
 
     private func start(width: Int, height: Int) {
@@ -61,7 +65,7 @@ final class Recorder: ObservableObject {
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
                 AVVideoCodecKey: AVVideoCodecType.h264,
                 AVVideoWidthKey: width,
-                AVVideoHeightKey: height,
+                AVVideoHeightKey: height
             ])
             input.expectsMediaDataInRealTime = true
             guard writer.canAdd(input) else {
@@ -74,7 +78,7 @@ final class Recorder: ObservableObject {
                 sourcePixelBufferAttributes: [
                     kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
                     kCVPixelBufferWidthKey as String: width,
-                    kCVPixelBufferHeightKey as String: height,
+                    kCVPixelBufferHeightKey as String: height
                 ])
 
             guard writer.startWriting() else {

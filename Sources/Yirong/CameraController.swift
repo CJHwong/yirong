@@ -16,13 +16,17 @@ final class CameraController: NSObject, FrameSource, AVCaptureVideoDataOutputSam
     /// frozen window.
     private let control = DispatchQueue(label: "camera.control")
     /// The device the session is running on, so picking the same one again
-    /// costs nothing.
+    /// costs nothing. Set only after the session actually came up, so a failed
+    /// start leaves the picker free to try the same camera again.
     private(set) var runningDeviceID: String?
+
+    /// Called when the camera cannot be started: the device is gone, held by
+    /// another app, or permission was revoked. Without this the preview sits
+    /// on "Waiting for Video" with no explanation.
+    var onFailure: ((String) -> Void)?
 
     var shouldProcess: (() -> Bool)?
     var onFrame: ((ImageBuffer) -> Void)?
-    var didDiscard: (() -> Void)?
-    private(set) var lastConversionMilliseconds: Double = 0
 
     static func availableCameras() -> [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(
@@ -33,38 +37,50 @@ final class CameraController: NSObject, FrameSource, AVCaptureVideoDataOutputSam
     }
 
     func start(device: AVCaptureDevice) {
-        runningDeviceID = device.uniqueID
-        control.async { [session, output] in
-            Self.configure(session, output: output, device: device, delegate: self)
+        control.async { [weak self, session, output] in
+            guard let self else { return }
+            if let failure = Self.configure(session, output: output, device: device, delegate: self) {
+                runningDeviceID = nil
+                onFailure?(failure)
+            } else {
+                runningDeviceID = device.uniqueID
+            }
         }
     }
 
+    /// Returns nil on success, or the message the interface should show.
     private static func configure(_ session: AVCaptureSession,
                                   output: AVCaptureVideoDataOutput,
                                   device: AVCaptureDevice,
-                                  delegate: CameraController) {
+                                  delegate: CameraController) -> String? {
         session.beginConfiguration()
         for input in session.inputs { session.removeInput(input) }
         for existing in session.outputs { session.removeOutput(existing) }
 
         session.sessionPreset = .hd1280x720
-        guard let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input) else {
+        do {
+            let input = try AVCaptureDeviceInput(device: device)
+            guard session.canAddInput(input) else {
+                session.commitConfiguration()
+                return String(localized: "status.cameraFailed \(String(localized: "status.cameraRejected"))")
+            }
+            session.addInput(input)
+        } catch {
             session.commitConfiguration()
-            return
+            return String(localized: "status.cameraFailed \(error.localizedDescription)")
         }
-        session.addInput(input)
 
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.alwaysDiscardsLateVideoFrames = true
         output.setSampleBufferDelegate(delegate, queue: delegate.queue)
         guard session.canAddOutput(output) else {
             session.commitConfiguration()
-            return
+            return String(localized: "status.cameraFailed \(String(localized: "status.cameraRejected"))")
         }
         session.addOutput(output)
         session.commitConfiguration()
         session.startRunning()
+        return nil
     }
 
     func stop() {
@@ -84,12 +100,9 @@ final class CameraController: NSObject, FrameSource, AVCaptureVideoDataOutputSam
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
 
-        let conversionStart = Date()
         guard let buffer = ImageBuffer(pixelBuffer: pixelBuffer) else {
-            didDiscard?()
             return
         }
-        lastConversionMilliseconds = Date().timeIntervalSince(conversionStart) * 1000
         onFrame?(buffer)
     }
 }

@@ -53,22 +53,49 @@ enum LookStyle: String, CaseIterable, Identifiable {
 
     private var instruction: String {
         switch self {
-        case .fresh: return "Apply soft peach blush, natural lip color, and gentle eye definition. Keep realistic skin texture."
-        case .polished: return "Fill sparse areas within my existing brows. Apply neutral eye makeup and muted rose lips. Do not add contour."
-        case .evening: return "Apply smoky plum eye shadow, soft mauve blush, and berry lip color within my natural lip outline."
-        case .classic: return "Apply classic winged eyeliner and red lipstick within my natural lip outline. Preserve my existing brow shape."
-        case .wuxia: return "Apply wuxia-inspired ink eyeliner and muted red lip tint. Lightly fill my existing brows without changing their shape."
-        case .cyberpunk: return "Apply metallic eye shadow, precise geometric eyeliner, and cool violet accents on my face. Keep the result photorealistic."
-        case .peach: return "Apply peach eye shadow, soft peach blush, and a sheer coral lip tint within my natural lip outline."
-        case .rose: return "Apply dusty rose eye shadow, rosy blush, and glossy pink lips within my natural lip outline."
-        case .latte: return "Apply warm brown eye shadow, fine brown eyeliner, and caramel nude lips. Do not add contour or darken my skin tone."
-        case .softGlam: return "Apply champagne eye shadow, softly blended brown eyeliner, delicate blush, and satin rose lips. Keep visible skin texture."
-        case .sparkling: return "Apply pearl eye shadow and tiny shimmer accents near the inner eye corners. Add pink blush and a sheer lip gloss."
-        case .festival: return "Apply pastel lilac and aqua eyeliner, fine cosmetic shimmer on the eyelids, and a sheer berry lip gloss."
-        case .villageElder: return "Turn the person into a friendly village elder with exaggerated features: very large ears, a broad nose, a wide warm grin, and deeply weathered, sun-tanned skin. Photorealistic, with natural skin tones."
-        case .animated: return "Redraw the person as the hero of a 3D animated feature film: smooth stylized skin, large expressive eyes, soft rounded features, and cinematic lighting."
-        case .dwarf: return "Turn the person into a dwarven villager: a short, sturdy build held in the same pose, a broad nose, ruddy cheeks, thick brows, and weathered hands, like a craftsman from a fantasy village."
-        case .caricature: return "Draw a lively hand-drawn caricature of the person: exaggerate their most distinctive features, such as a larger nose, bigger ears, a wider grin, and expressive brows, in a playful style."
+        case .fresh: return "Apply soft peach blush, natural lip color, and gentle eye definition."
+            + "Keep realistic skin texture."
+
+        case .polished: return "Fill sparse areas within my existing brows."
+            + "Apply neutral eye makeup and muted rose lips."
+            + "Do not add contour."
+        case .evening: return "Apply smoky plum eye shadow, soft mauve blush,"
+            + " and berry lip color within my natural lip outline."
+
+        case .classic: return "Apply classic winged eyeliner and red lipstick within my natural lip outline."
+            + "Preserve my existing brow shape."
+        case .wuxia: return "Apply wuxia-inspired ink eyeliner and muted red lip tint."
+            + "Lightly fill my existing brows without changing their shape."
+        case .cyberpunk: return "Apply metallic eye shadow, precise geometric eyeliner,"
+            + " and cool violet accents on my face."
+            + "Keep the result photorealistic."
+        case .peach: return "Apply peach eye shadow, soft peach blush,"
+            + " and a sheer coral lip tint within my natural lip outline."
+
+        case .rose: return "Apply dusty rose eye shadow, rosy blush,"
+            + " and glossy pink lips within my natural lip outline."
+
+        case .latte: return "Apply warm brown eye shadow, fine brown eyeliner, and caramel nude lips."
+            + "Do not add contour or darken my skin tone."
+        case .softGlam: return "Apply champagne eye shadow, softly blended brown eyeliner,"
+            + " delicate blush, and satin rose lips."
+            + "Keep visible skin texture."
+        case .sparkling: return "Apply pearl eye shadow and tiny shimmer accents near the inner eye corners."
+            + "Add pink blush and a sheer lip gloss."
+        case .festival: return "Apply pastel lilac and aqua eyeliner, fine cosmetic shimmer on the eyelids,"
+            + "and a sheer berry lip gloss."
+        case .villageElder: return "Turn the person into a friendly village elder with exaggerated features:"
+            + " very large ears,"
+            + "a broad nose, a wide warm grin, and deeply weathered, sun-tanned skin. Photorealistic,"
+            + "with natural skin tones."
+        case .animated: return "Redraw the person as the hero of a 3D animated feature film: smooth stylized skin,"
+            + "large expressive eyes, soft rounded features, and cinematic lighting."
+        case .dwarf: return "Turn the person into a dwarven villager: a short, sturdy build held in the same pose,"
+            + " a broad nose,"
+            + "ruddy cheeks, thick brows, and weathered hands, like a craftsman from a fantasy village."
+        case .caricature: return "Draw a lively hand-drawn caricature of the person:"
+            + " exaggerate their most distinctive features,"
+            + "such as a larger nose, bigger ears, a wider grin, and expressive brows, in a playful style."
         }
     }
 
@@ -85,22 +112,26 @@ enum LookStyle: String, CaseIterable, Identifiable {
     /// of applying cosmetics, so they get their own prompt skeleton.
     var isTransformation: Bool { category == .fun }
 
+    // swiftlint:disable line_length
+    // The prompt skeleton lines are single sentences sent to the generator,
+    // so each stays on its own source line.
     private var funIdentity: String {
         """
         Redraw the attached photo of the same person in the style described below.
-        Keep the pose, framing, camera angle, background, clothing, and hairstyle unchanged.
-        Keep the person recognizable: carry their face shape, expression, and distinguishing features into the result.
+        Preserving the person's identity takes priority over the style: keep their face shape, expression, and distinguishing features recognizable.
+        Keep the pose, framing, camera angle, background, clothing, accessories, and hairstyle unchanged. Do not add headwear or jewelry.
+        Preserve the original lighting, framing, pose, gaze, and expression.
         Do not copy or imitate any existing copyrighted character, film, studio, or franchise. The result must be an original character design in the style described below.
         """
     }
 
     private var funFinish: String {
         """
-        Keep the background, clothing, and overall composition unchanged. Do not add text, watermarks, or a collage.
-        Do not copy or imitate any existing copyrighted character, film, studio, or franchise.
-        The result must be an original character design in the style described above.
+        Keep the overall composition unchanged.
+        Generate one edited image without text, watermarks, or a collage.
         """
     }
+    // swiftlint:enable line_length
 
     func prompt(intensity: LookIntensity, bundle: Bundle = .main) -> String {
         let identity = isTransformation
@@ -110,13 +141,15 @@ enum LookStyle: String, CaseIterable, Identifiable {
             Preserving my identity takes priority over the makeup style.
             Do not reshape, slim, enlarge, or replace any facial feature.
             Keep my exact face shape, jawline, cheekbones, nose, eyes, eyelids, brows, lips, and facial proportions.
-            Preserve my age, skin tone, pores, freckles, moles, and other identifying details. Do not smooth my skin or apply beauty filters.
+            Preserve my age, skin tone, pores, freckles, moles, and other identifying details.
+            Do not smooth my skin or apply beauty filters.
             """, table: nil)
         let finish = isTransformation
             ? bundle.localizedString(forKey: "look.prompt.fun.finish", value: funFinish, table: nil)
             : bundle.localizedString(forKey: "look.prompt.finish", value: """
             Keep my hair, clothing, accessories, and background unchanged. Do not add headwear or jewelry.
-            Preserve the original lighting, framing, pose, gaze, and expression. Do not redraw the portrait or imitate another person's face.
+            Preserve the original lighting, framing, pose, gaze, and expression.
+            Do not redraw the portrait or imitate another person's face.
             If a makeup effect would require changing my facial structure, omit that effect.
             Generate one edited image without text or a collage.
             """, table: nil)
@@ -124,21 +157,8 @@ enum LookStyle: String, CaseIterable, Identifiable {
             identity,
             bundle.localizedString(forKey: "look.prompt.style.\(rawValue)", value: instruction, table: nil),
             intensity.instruction(bundle: bundle, transformation: isTransformation),
-            finish,
+            finish
         ].joined(separator: "\n\n")
-    }
-}
-
-enum LookCategory: String, CaseIterable, Identifiable {
-    case everyday, glamour, creative, fun
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .everyday: return String(localized: "Everyday")
-        case .glamour: return String(localized: "Glamour")
-        case .creative: return String(localized: "Creative")
-        case .fun: return String(localized: "Fun")
-        }
     }
 }
 
@@ -157,31 +177,24 @@ enum LookIntensity: String, CaseIterable, Identifiable {
         let fallback: String
         if transformation {
             switch self {
-            case .subtle: fallback = "Use gentle stylization: keep the proportions close to the photo while clearly adopting the style."
-            case .balanced: fallback = "Use full stylization: the features are clearly stylized while the person stays recognizable."
-            case .bold: fallback = "Use maximum exaggeration: push the proportions and expression as far as the style allows while the person stays recognizable."
+            case .subtle: fallback = "Use gentle stylization: keep the proportions close to the photo"
+                + " while clearly adopting the style."
+            case .balanced: fallback = "Use full stylization: the features are clearly stylized"
+                + " while the person stays recognizable."
+            case .bold: fallback = "Use maximum exaggeration: push the proportions and expression as far as the style"
+                + " allows while the person stays recognizable."
             }
         } else {
             switch self {
-            case .subtle: fallback = "Use sheer makeup colors and light coverage. Intensity changes only the cosmetics, never my facial structure."
-            case .balanced: fallback = "Use moderate makeup color and coverage. Intensity changes only the cosmetics, never my facial structure."
-            case .bold: fallback = "Use stronger makeup colors and more visible liner. Intensity changes only the cosmetics, never my facial structure."
+            case .subtle: fallback = "Use sheer makeup colors and light coverage. Intensity changes only the cosmetics,"
+                + " never my facial structure."
+            case .balanced: fallback = "Use moderate makeup color and coverage. Intensity changes only the cosmetics,"
+                + " never my facial structure."
+            case .bold: fallback = "Use stronger makeup colors and more visible liner."
+                + "Intensity changes only the cosmetics, never my facial structure."
             }
         }
         return bundle.localizedString(forKey: key, value: fallback, table: nil)
-    }
-}
-
-enum LookStage: Int, CaseIterable, Identifiable {
-    case photo, style, send, importImage
-    var id: Int { rawValue }
-    var title: String {
-        switch self {
-        case .photo: return String(localized: "Photo")
-        case .style: return String(localized: "Style")
-        case .send: return String(localized: "Send")
-        case .importImage: return String(localized: "Import")
-        }
     }
 }
 
@@ -282,7 +295,8 @@ final class LookDraft: ObservableObject {
 
     @discardableResult
     func copyPrompt(to clipboard: NSPasteboard = .general) -> Bool {
-        guard photoCopied, chatOpened, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard photoCopied, chatOpened, !trimmed.isEmpty else { return false }
         clipboard.clearContents()
         guard clipboard.setString(prompt, forType: .string) else {
             error = String(localized: "Could not copy the prompt. Try again.")
@@ -375,46 +389,5 @@ final class LookDraft: ObservableObject {
         case .send: stage = .importImage
         case .importImage: saveResult(using: save)
         }
-    }
-}
-
-enum LookImageError: LocalizedError, Equatable {
-    case unreadable, faceCount, tooLarge
-    var errorDescription: String? {
-        switch self {
-        case .unreadable: return String(localized: "Could not read this image. Choose another image.")
-        case .faceCount: return String(localized: "Choose a photo with one clear face. Keep both eyes visible.")
-        case .tooLarge: return String(localized: "This image is too large. Choose an image smaller than 40 megapixels.")
-        }
-    }
-}
-
-enum LookImages {
-    @MainActor
-    static func read(from clipboard: NSPasteboard) -> NSImage? {
-        if let image = clipboard.readObjects(forClasses: [NSImage.self])?.first as? NSImage {
-            return image
-        }
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        guard let url = clipboard.readObjects(forClasses: [NSURL.self], options: options)?.first as? URL,
-              url.isFileURL else { return nil }
-        return NSImage(contentsOf: url)
-    }
-
-    @MainActor
-    static func validate(_ image: NSImage) async throws {
-        guard let portrait = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            throw LookImageError.unreadable
-        }
-        guard portrait.width * portrait.height < 40_000_000 else { throw LookImageError.tooLarge }
-        try await Task.detached(priority: .userInitiated) {
-            let request = VNDetectFaceLandmarksRequest()
-            try VNImageRequestHandler(cgImage: portrait).perform([request])
-            guard let faces = request.results, faces.count == 1,
-                  let landmarks = faces.first?.landmarks,
-                  landmarks.leftEye != nil, landmarks.rightEye != nil else {
-                throw LookImageError.faceCount
-            }
-        }.value
     }
 }

@@ -44,9 +44,11 @@ The card walks you through three numbered steps. Each step unlocks the next.
 The prompt follows the look. A makeup prompt asks for makeup only: it
 preserves facial structure, age, skin tone, and identifying details, and
 keeps hair, clothing, and background unchanged. A fun prompt redraws the
-person as an original stylized character and forbids imitating a
-copyrighted character. Prompts follow the interface language, including
-Traditional Chinese. You can edit the prompt before copying it.
+person as an original stylized character, preserves identity, pose,
+accessories, lighting, and gaze, and forbids imitating a copyrighted
+character. Both prompts ask for exactly one edited image without text or
+a collage. Prompts follow the interface language, including Traditional
+Chinese.
 
 ## Import
 

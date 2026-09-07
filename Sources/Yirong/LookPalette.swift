@@ -13,11 +13,13 @@ struct LookPalette: View {
         case .cyberpunk: return [.purple, .cyan, .indigo]
         case .peach: return [.orange.opacity(0.6), .pink.opacity(0.5), Color(red: 0.93, green: 0.46, blue: 0.33)]
         case .rose: return [.pink.opacity(0.6), Color(red: 0.75, green: 0.37, blue: 0.46), .pink]
-        case .latte: return [.brown, Color(red: 0.66, green: 0.49, blue: 0.33), Color(red: 0.77, green: 0.60, blue: 0.47)]
+        case .latte: return [.brown, Color(red: 0.66, green: 0.49, blue: 0.33),
+                             Color(red: 0.77, green: 0.60, blue: 0.47)]
         case .softGlam: return [Color(red: 0.85, green: 0.74, blue: 0.54), .brown.opacity(0.7), .pink.opacity(0.5)]
         case .sparkling: return [.pink.opacity(0.4), .purple.opacity(0.4), Color(red: 0.9, green: 0.84, blue: 0.73)]
         case .festival: return [.purple.opacity(0.5), .cyan.opacity(0.6), .pink.opacity(0.7)]
-        case .villageElder: return [Color(red: 0.80, green: 0.58, blue: 0.44), .brown.opacity(0.7), .orange.opacity(0.5)]
+        case .villageElder: return [Color(red: 0.80, green: 0.58, blue: 0.44),
+                                    .brown.opacity(0.7), .orange.opacity(0.5)]
         case .animated: return [.cyan.opacity(0.7), .orange.opacity(0.6), .indigo.opacity(0.6)]
         case .dwarf: return [.brown.opacity(0.8), .orange.opacity(0.6), .gray]
         case .caricature: return [.black, .purple.opacity(0.5), .yellow.opacity(0.6)]

@@ -132,7 +132,6 @@
 /* Create a Look */
 "Start Camera" = "啟動相機";
 "Preview paused while Create a Look is open" = "建立造型期間暫停預覽";
-"The main camera pauses while this window is open. The photo camera starts and stops with the window." = "此視窗開啟時，主相機會暫停。拍照相機隨視窗啟動與關閉。";
 "Create a Look" = "建立造型";
 "Create a Look…" = "建立造型…";
 "Create a facial look with Gemini or ChatGPT" = "使用 Gemini 或 ChatGPT 建立臉部造型";
@@ -187,7 +186,6 @@
 "Choose a facial look" = "選取臉部造型";
 "Choose a style, then copy your photo and prompt in order." = "選取造型，再依序複製照片與提示詞。";
 "Intensity" = "濃淡";
-"Edit Prompt" = "編輯提示詞";
 "Prompt" = "提示詞";
 "Changing the style or intensity replaces your edits. Prompts use English." = "變更造型或濃淡會取代編輯內容。提示詞使用英文。";
 "Style illustrations. Your generated result will vary." = "造型示意圖。實際生成結果會有所不同。";
@@ -265,7 +263,6 @@
 "Import an Existing Result…" = "匯入已有的生成圖片…";
 "Makeup" = "妝容";
 "Makeup styles" = "妝容款式";
-"Edit Prompt…" = "編輯提示詞…";
 "Paste the prompt into the same chat, then send." = "將提示詞貼到同一段對話，再傳送。";
 "Paste your photo into a new chat." = "將照片貼到新對話。";
 "Open Chat" = "開啟對話";
@@ -287,7 +284,8 @@
 "Caricature" = "誇張肖像";
 "A hero of an animated feature film" = "動畫電影的主角造型";
 "An exaggerated hand-drawn portrait" = "手繪的誇張五官肖像";
-"Makeup looks preserve your facial structure. Fun looks transform you into an original stylized character. Live face swaps may not preserve every detail." = "彩妝造型保留你的五官結構。趣味造型將你重繪成原創的風格化角色。即時換臉未必保留每個細節。";
+"Makeup looks preserve your facial structure. Fun looks redraw you as a stylized original character." = "彩妝造型保留你的五官結構。趣味造型將你重繪成原創的風格化角色。";
+"Live face swaps may not preserve every detail." = "即時換臉未必保留每個細節。";
 "look.prompt.fun.intensity.subtle" = "採用輕度風格化：比例貼近原照片，同時明確呈現該風格。";
 "look.prompt.fun.intensity.balanced" = "採用完整風格化：特徵明顯風格化，人物仍可辨認。";
 "look.prompt.fun.intensity.bold" = "採用最大誇張：將比例與表情推到風格允許的極限，人物仍可辨認。";
@@ -296,10 +294,24 @@
 
 "Fantasy Dwarf" = "奇幻矮人";
 "A stocky fantasy villager" = "矮壯的矮人村民";
-"look.prompt.fun.identity" = "依照下方描述重繪照片中的同一個人。\n保持姿勢、構圖、拍攝角度、背景、服裝與髮型不變。\n人物仍須可以辨認：臉型、表情與特徵須帶入改造後的樣貌。\n不得複製或模仿任何受版權保護的既有角色、電影、工作室或系列作品。結果須為依下方描述設計的原創角色。";
-"look.prompt.fun.finish" = "背景、服裝與整體構圖保持不變。不得加入文字、浮水印或拼貼。\n不得複製或模仿任何受版權保護的既有角色、電影、工作室或系列作品。\n結果須為依上述描述設計的原創角色。";
+"look.prompt.fun.identity" = "依照下方描述重繪照片中的同一個人。\n保留人物身分優先於風格：臉型、表情與特徵須保持可以辨認。\n保持姿勢、構圖、拍攝角度、背景、服裝、配件與髮型不變。不得加上帽子或首飾。\n保留原本的光線、構圖、姿勢、視線與表情。\n不得複製或模仿任何受版權保護的既有角色、電影、工作室或系列作品。結果須為依下方描述設計的原創角色。";
+"look.prompt.fun.finish" = "整體構圖保持不變。\n只產出一張編輯後的圖片，不得加入文字、浮水印或拼貼。";
 "look.prompt.style.dwarf" = "將人物變成奇幻村落裡的矮人村民：同樣姿勢下矮壯的身形、寬闊的鼻子、紅潤的臉頰、粗濃的眉毛與滄桑的雙手，如同村裡的工匠。";
 
 "Village Elder" = "老村長";
 "Big ears, broad nose, weathered skin" = "大耳寬鼻、風霜滿面";
 "look.prompt.style.villageElder" = "將人物變成友善的村莊長者，特徵經過誇張：特別大的耳朵、寬闊的鼻子、開朗的笑容，以及飽經風霜的古銅色皮膚。寫實呈現，膚色自然。";
+
+/* Status messages and controls that arrive from code at runtime */
+"status.cameraFailed %@" = "無法啟動相機：%@";
+"status.cameraRejected" = "相機工作階段無法加入輸入";
+"status.lookGuideBusy" = "先關閉「建立造型」視窗，再選擇來源。";
+"status.modelSwitchFailed" = "模型切換失敗：%@";
+"status.timings" = "偵測 %.0f 毫秒，換臉 %.0f 毫秒，合成 %.0f 毫秒";
+"Respect occlusion" = "避開遮擋";
+"Keep original mouth" = "保留原本的嘴";
+"Swap every face" = "換掉每一張臉";
+"Cancel" = "取消";
+"Close" = "關閉";
+"Switches the interface and the generated prompts. Takes effect after a restart." = "切換介面與提示詞的語言。重新啟動後生效。";
+"The main camera pauses while this window is open. Start the camera only when you need a photo." = "主相機在此視窗開啟時暫停。只在需要拍照時啟動相機。";

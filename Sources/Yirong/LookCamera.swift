@@ -47,7 +47,9 @@ final class LookCamera {
         lock.lock()
         let latest = frame
         lock.unlock()
-        guard let latest, let portrait = (mirrored ? latest.mirroredHorizontally() : latest).makeCGImage() else { return nil }
+        guard let latest,
+              let portrait = (mirrored ? latest.mirroredHorizontally() : latest).makeCGImage()
+        else { return nil }
         return NSImage(cgImage: portrait, size: .zero)
     }
 }

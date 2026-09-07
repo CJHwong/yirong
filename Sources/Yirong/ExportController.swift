@@ -30,6 +30,9 @@ final class ExportController: ObservableObject {
     @Published var isPresented = false
 
     private var exporter: VideoExporter?
+    /// Set when the user cancels before the exporter exists, then handed to
+    /// the exporter the moment one is created.
+    private var cancelledWhilePreparing = false
 
     var isRunning: Bool {
         switch state {
@@ -39,47 +42,35 @@ final class ExportController: ObservableObject {
     }
 
     func cancel() {
-        exporter?.isCancelled = true
+        if let exporter {
+            exporter.isCancelled = true
+        } else {
+            cancelledWhilePreparing = true
+        }
     }
 
     func run(source: URL, destination: URL, modelsDirectory: URL, sourceFace: URL?) {
         state = .preparing
+        cancelledWhilePreparing = false
         let settings = self.settings
 
         // `self` is captured once here rather than inside each hop, which the
         // Swift 6 concurrency rules require.
         Task.detached(priority: .userInitiated) { [self] in
             do {
-                let spec = SwapModelSpec.all.first { $0.id == settings.modelID }
-                    ?? SwapModelSpec.inswapper128
-                let pipeline = try FaceSwapPipeline(modelsDirectory: modelsDirectory, spec: spec)
-                pipeline.mouthMaskEnabled = settings.mouthMask
-                pipeline.occlusionMaskEnabled = settings.occlusion
-                if settings.occlusion {
-                    if let occluder = try? FaceOccluder(
-                        modelPath: modelsDirectory.appendingPathComponent(ModelCatalog.occluderFile).path) {
-                        pipeline.attach(occluder: occluder)
-                    }
-                }
-                if settings.mouthMask {
-                    if let landmarks = try? LandmarkDetector(
-                        modelPath: modelsDirectory.appendingPathComponent("2d106det_192.onnx").path) {
-                        pipeline.attach(landmarkDetector: landmarks)
-                    }
-                }
-                if settings.enhance { try pipeline.enableEnhancer() }
-
+                let prepared = try await prepare(
+                    settings: settings, modelsDirectory: modelsDirectory)
+                try cancelled(prepared.exporter)
                 guard let sourceFace, let faceImage = ImageIOHelper.load(sourceFace),
-                      try pipeline.setSource(faceImage) else {
+                      try prepared.pipeline.setSource(faceImage) else {
                     await MainActor.run { self.state = .failed(String(localized: "export.noSourceFace")) }
                     return
                 }
+                try cancelled(prepared.exporter)
 
-                let exporter = VideoExporter(pipeline: pipeline)
-                await MainActor.run { self.exporter = exporter }
-
-                try await exporter.export(source: source, to: destination,
-                                          allFaces: settings.allFaces) { progress in
+                try await prepared.exporter.export(
+                    source: source, to: destination, allFaces: settings.allFaces
+                ) { progress in
                     Task { @MainActor in
                         self.state = .running(frames: progress.framesWritten,
                                                total: progress.totalFrames,
@@ -90,6 +81,56 @@ final class ExportController: ObservableObject {
             } catch {
                 await MainActor.run { self.state = .failed("\(error)") }
             }
+            await MainActor.run { self.exporter = nil }
         }
+    }
+
+    /// The pipeline and exporter a prepared export carries.
+    private struct Prepared {
+        let pipeline: FaceSwapPipeline
+        let exporter: VideoExporter
+    }
+
+    /// Builds the pipeline and its optional models, checking the cancel flag
+    /// between every expensive step. The pipeline's three model loads are the
+    /// one stretch cancel cannot reach; everything after them is checked.
+    @MainActor
+    private func prepare(settings: Settings, modelsDirectory: URL) async throws -> Prepared {
+        let spec = SwapModelSpec.all.first { $0.id == settings.modelID }
+            ?? SwapModelSpec.inswapper128
+        let pipeline = try FaceSwapPipeline(modelsDirectory: modelsDirectory, spec: spec)
+        let exporter = VideoExporter(pipeline: pipeline)
+        self.exporter = exporter
+        if cancelledWhilePreparing {
+            exporter.isCancelled = true
+            cancelledWhilePreparing = false
+        }
+
+        pipeline.mouthMaskEnabled = settings.mouthMask
+        pipeline.occlusionMaskEnabled = settings.occlusion
+        try cancelled(exporter)
+        if settings.occlusion {
+            if let occluder = try? FaceOccluder(
+                modelPath: modelsDirectory.appendingPathComponent(ModelCatalog.occluderFile).path) {
+                pipeline.attach(occluder: occluder)
+            }
+        }
+        try cancelled(exporter)
+        if settings.mouthMask {
+            if let landmarks = try? LandmarkDetector(
+                modelPath: modelsDirectory.appendingPathComponent("2d106det_192.onnx").path) {
+                pipeline.attach(landmarkDetector: landmarks)
+            }
+        }
+        try cancelled(exporter)
+        if settings.enhance {
+            try pipeline.enableEnhancer()
+            try cancelled(exporter)
+        }
+        return Prepared(pipeline: pipeline, exporter: exporter)
+    }
+
+    private nonisolated func cancelled(_ exporter: VideoExporter) throws {
+        if exporter.isCancelled { throw VideoExporter.ExportError.cancelled }
     }
 }

@@ -13,7 +13,7 @@ final class ModelSetup: ObservableObject {
     enum Phase: Equatable {
         case checking
         case ready
-        case downloading(what: String, licence: String, step: Int, of: Int, fraction: Double?, megabytes: Int)
+        case downloading(what: String, licence: String, step: Int, total: Int, fraction: Double?, megabytes: Int)
         case failed(String)
     }
 
@@ -60,7 +60,7 @@ final class ModelSetup: ObservableObject {
                 Task { @MainActor in
                     self?.phase = .downloading(
                         what: progress.entry, licence: progress.licence,
-                        step: progress.completed + 1, of: progress.total,
+                        step: progress.completed + 1, total: progress.total,
                         fraction: progress.fraction, megabytes: progress.megabytes)
                 }
             }
@@ -90,8 +90,7 @@ final class ModelSetup: ObservableObject {
             }
             let outcome = problem
             await MainActor.run { [weak self] in
-                if let outcome { self?.optionalProblem = outcome }
-                else { self?.optionalsReady = true }
+                if let outcome { self?.optionalProblem = outcome } else { self?.optionalsReady = true }
             }
         }
     }

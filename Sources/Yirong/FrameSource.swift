@@ -11,12 +11,6 @@ protocol FrameSource: AnyObject {
     /// its cheapest point.
     var shouldProcess: (() -> Bool)? { get set }
     var onFrame: ((ImageBuffer) -> Void)? { get set }
-    /// Called when a frame claimed through `shouldProcess` is dropped before it
-    /// reaches `onFrame`. The claim has to be given back, or the pipeline stays
-    /// marked busy and never processes another frame.
-    var didDiscard: (() -> Void)? { get set }
-    /// Milliseconds spent turning the last frame into an ImageBuffer.
-    var lastConversionMilliseconds: Double { get }
     func stop()
 }
 
