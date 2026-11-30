@@ -14,4 +14,4 @@ jobs:
       - name: Check project
         run: |
           bash Scripts/fetch-deps.sh
-          swift test
+          swift test -Xlinker -rpath -Xlinker "$PWD/Vendor/onnxruntime/lib"
