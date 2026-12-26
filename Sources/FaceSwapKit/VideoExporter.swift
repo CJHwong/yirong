@@ -36,7 +36,7 @@ public final class VideoExporter {
     private let pipeline: FaceSwapPipeline
     public init(pipeline: FaceSwapPipeline) { self.pipeline = pipeline }
 
-    /// Set to stop an export early; the partial file is finalised.
+    /// Set to stop an export and discard its unfinished output.
     ///
     /// The export task reads this inside its frame loop while the UI thread
     /// writes it, so the flag goes through a lock.
@@ -50,23 +50,26 @@ public final class VideoExporter {
                        to destination: URL,
                        allFaces: Bool = false,
                        onProgress: ((Progress) -> Void)? = nil) async throws {
-        let session = try await Self.open(source: source, to: destination)
+        let output = try MovieOutput(source: source, destination: destination)
+        defer { output.discard() }
+        let session = try await Self.open(source: source, to: output.staged)
         let started = Date()
 
         do {
             _ = try await writeFrames(
                 session: session, allFaces: allFaces, started: started, onProgress: onProgress)
         } catch {
-            teardown(session: session, destination: destination)
+            teardown(session: session)
             throw error
         }
 
         await session.writer.finishWriting()
-        if session.writer.status == .failed {
-            try? FileManager.default.removeItem(at: destination)
+        guard session.writer.status == .completed else {
             throw ExportError.cannotWrite(
                 session.writer.error?.localizedDescription ?? "unknown")
         }
+        guard !isCancelled && !Task.isCancelled else { throw ExportError.cancelled }
+        try output.publish()
     }
 
     // MARK: Writing
@@ -81,7 +84,7 @@ public final class VideoExporter {
             estimatedFrames: session.estimatedFrames, onProgress: onProgress)
 
         while let sample = session.videoOutput.copyNextSampleBuffer() {
-            if isCancelled { break }
+            if isCancelled || Task.isCancelled { throw ExportError.cancelled }
             try await writeOneFrame(session: session, sample: sample,
                                     framesWritten: &framesWritten, context: context)
         }
@@ -90,16 +93,10 @@ public final class VideoExporter {
         // clean end, so the status is the only way to see it. An empty
         // result on a healthy reader is also an error: a video with no
         // frames is not an export.
-        if isCancelled, framesWritten == 0 {
-            // Cancelled before anything was written: there is no partial
-            // file worth keeping.
-            throw ExportError.cancelled
-        }
-        if !isCancelled {
-            guard session.videoReader.status == .completed, framesWritten > 0 else {
-                throw ExportError.readFailed(
-                    session.videoReader.error?.localizedDescription ?? "no frames were read")
-            }
+        guard !isCancelled && !Task.isCancelled else { throw ExportError.cancelled }
+        guard session.videoReader.status == .completed, framesWritten > 0 else {
+            throw ExportError.readFailed(
+                session.videoReader.error?.localizedDescription ?? "no frames were read")
         }
         session.videoInput.markAsFinished()
 
@@ -161,11 +158,15 @@ public final class VideoExporter {
             return
         }
         while let sample = audioOutput.copyNextSampleBuffer() {
+            if isCancelled || Task.isCancelled { throw ExportError.cancelled }
             try await waitFor(audioInput, writer: session.writer)
             guard audioInput.append(sample) else {
                 throw ExportError.cannotWrite(
                     session.writer.error?.localizedDescription ?? "the writer rejected an audio sample")
             }
+        }
+        guard session.audioReader?.status == .completed else {
+            throw ExportError.readFailed(session.audioReader?.error?.localizedDescription ?? "audio read failed")
         }
         audioInput.markAsFinished()
     }
@@ -175,6 +176,7 @@ public final class VideoExporter {
     /// would spin forever.
     private func waitFor(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
         while !input.isReadyForMoreMediaData {
+            if isCancelled || Task.isCancelled { throw ExportError.cancelled }
             if let error = writer.error {
                 throw ExportError.cannotWrite(error.localizedDescription)
             }
@@ -184,13 +186,10 @@ public final class VideoExporter {
 
     /// Leaves nothing half-written and nothing still holding its resources
     /// behind.
-    private func teardown(session: Session, destination: URL) {
+    private func teardown(session: Session) {
         session.videoReader.cancelReading()
         session.audioReader?.cancelReading()
-        session.videoInput.markAsFinished()
-        session.audioInput?.markAsFinished()
-        session.writer.cancelWriting()
-        try? FileManager.default.removeItem(at: destination)
+        if session.writer.status == .writing { session.writer.cancelWriting() }
     }
 
     static func pixelBuffer(from image: ImageBuffer, pool: CVPixelBufferPool?) -> CVPixelBuffer? {

@@ -43,7 +43,6 @@ if let modelID = flag("--model") {
 
 let destination = arguments[3]
 if FileManager.default.fileExists(atPath: destination), !arguments.contains("--force") {
-    // An export that dies mid-way would leave the previous output gone.
     print("\(destination) exists; pass --force to overwrite it")
     exit(2)
 }

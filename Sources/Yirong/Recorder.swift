@@ -1,3 +1,4 @@
+import FaceSwapKit
 import Foundation
 import AVFoundation
 import CoreVideo
@@ -149,7 +150,7 @@ final class Recorder: ObservableObject {
                     self.adaptor = nil
                     self.startedAt = nil
                 }
-                if writer.status == .failed {
+                if writer.status != .completed {
                     self.lastError = writer.error?.localizedDescription
                     try? FileManager.default.removeItem(at: url)
                 } else {
@@ -178,16 +179,16 @@ final class Recorder: ObservableObject {
                 try? FileManager.default.removeItem(at: temporary)
                 return
             }
-            do {
-                // The panel already asked about replacing, so a file here is
-                // one the user chose to overwrite.
-                if FileManager.default.fileExists(atPath: destination.path) {
-                    try FileManager.default.removeItem(at: destination)
+            // A take can be large, especially when copying to an external drive.
+            Task { @MainActor [weak self] in
+                do {
+                    try await Task.detached(priority: .userInitiated) {
+                        try VideoExporter.saveRecording(temporary, to: destination)
+                    }.value
+                    self?.lastSaved = destination
+                } catch {
+                    self?.lastError = "\(error.localizedDescription)\n\(temporary.path)"
                 }
-                try FileManager.default.moveItem(at: temporary, to: destination)
-                self?.lastSaved = destination
-            } catch {
-                self?.lastError = error.localizedDescription
             }
         }
     }
