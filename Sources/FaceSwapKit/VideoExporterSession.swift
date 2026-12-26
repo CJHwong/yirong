@@ -61,9 +61,14 @@ static func open(source: URL, to destination: URL) async throws -> Session {
     }
     inputs.writer.startSession(atSourceTime: .zero)
     guard readers.videoReader.startReading() else {
+        inputs.writer.cancelWriting()
         throw ExportError.readFailed(readers.videoReader.error?.localizedDescription ?? "unknown")
     }
-    readers.audioReader?.startReading()
+    if let audio = readers.audioReader, !audio.startReading() {
+        readers.videoReader.cancelReading()
+        inputs.writer.cancelWriting()
+        throw ExportError.readFailed(audio.error?.localizedDescription ?? "cannot start audio reader")
+    }
 
     return Session(
         asset: asset, videoReader: readers.videoReader, videoOutput: readers.videoOutput,
@@ -108,11 +113,10 @@ static func openReaders(asset: AVURLAsset, videoTrack: AVAssetTrack,
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
         output.alwaysCopiesSampleData = false
-        if reader.canAdd(output) {
-            reader.add(output)
-            audioReader = reader
-            audioOutput = output
-        }
+        guard reader.canAdd(output) else { throw ExportError.readFailed("audio track rejected") }
+        reader.add(output)
+        audioReader = reader
+        audioOutput = output
     }
     return ReaderInputs(
         videoReader: videoReader, videoOutput: videoOutput,
@@ -125,9 +129,6 @@ static func openReaders(asset: AVURLAsset, videoTrack: AVAssetTrack,
 static func openWriter(destination: URL, transform: CGAffineTransform,
                        codedWidth: Int, codedHeight: Int,
                        hasAudio: Bool) throws -> WriterInputs {
-    if FileManager.default.fileExists(atPath: destination.path) {
-        try FileManager.default.removeItem(at: destination)
-    }
     let writer = try AVAssetWriter(outputURL: destination, fileType: .mov)
 
     let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -144,10 +145,9 @@ static func openWriter(destination: URL, transform: CGAffineTransform,
     if hasAudio {
         let input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil)
         input.expectsMediaDataInRealTime = false
-        if writer.canAdd(input) {
-            writer.add(input)
-            audioInput = input
-        }
+        guard writer.canAdd(input) else { throw ExportError.cannotWrite("audio input rejected") }
+        writer.add(input)
+        audioInput = input
     }
 
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(
